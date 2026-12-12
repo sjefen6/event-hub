@@ -16,6 +16,11 @@ function config(): array
         'db_user' => getenv('DB_USER'),
         'db_password' => getenv('DB_PASSWORD'),
     ];
+    return $config = validateConfig($settings);
+}
+
+function validateConfig(array $settings): array
+{
     foreach (['base_url', 'db_host', 'db_name', 'db_user', 'db_password'] as $key) {
         if (!is_string($settings[$key] ?? null) || trim($settings[$key]) === '') {
             throw new RuntimeException("Mangler $key. Sjekk config.php eller miljøvariablene.");
@@ -27,12 +32,12 @@ function config(): array
         || !preg_match('~^https?://[^/?#@]+$~D', $settings['base_url'])) {
         throw new RuntimeException('base_url må være en HTTP(S)-adresse uten sti.');
     }
-    return $config = $settings;
+    return $settings;
 }
 
-function connectDatabase(): PDO
+function connectDatabase(?array $config = null): PDO
 {
-    $config = config();
+    $config ??= config();
     $db = new PDO(
         'mysql:host=' . $config['db_host'] . ';dbname=' . $config['db_name'] . ';charset=utf8mb4',
         $config['db_user'],

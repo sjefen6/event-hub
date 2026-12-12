@@ -14,18 +14,49 @@ Bruk Apache 2.4 med `mod_dir`, PHP 8.1 eller nyere med `pdo_mysql`, `gd`
 (`AllowOverride Indexes` eller `All`). Applikasjonen kjører på roten av et
 domene eller underdomene.
 
-1. Klon repoet eller last opp `public/`, `src/`, `assets/`, `database/`,
-   `install.php`, `cleanup.php` og `config.example.php`. Ta med den skjulte
-   filen `public/.htaccess`.
-2. Opprett en tom database og en tilhørende bruker i kontrollpanelet.
-   Brukeren trenger `SELECT`, `INSERT`, `UPDATE` og `DELETE`, i tillegg til
-   `CREATE` for installasjonen og `EVENT` hvis MariaDB skal stå for opprydding.
-3. Kopier [config.example.php](config.example.php) til `config.php` i
-   prosjektroten. Fyll ut domenet med `https://` og databaseinnstillingene.
-   Filen ligger utenfor dokumentroten og ignoreres av Git.
-4. Kjør `php install.php` fra prosjektroten med PHP CLI. Skriptet sjekker
-   PHP-utvidelsene, tester ikongenerering og oppretter manglende tabeller og
-   slettejobben. Du kan kjøre det flere ganger uten å slette data.
+Klon repoet eller last opp `public/`, `src/`, `assets/`, `database/`,
+`install.php` og `cleanup.php`. Ta med den skjulte filen `public/.htaccess`.
+Kjør installasjonen fra prosjektroten som brukeren som kjører PHP.
+
+```sh
+php install.php
+```
+
+### Første installasjon
+
+Når det ikke finnes en `config.php` eller databaseinnstillinger fra Docker,
+spør skriptet om følgende.
+
+| Felt | Eksempel eller standardverdi |
+| --- | --- |
+| Offentlig adresse | `https://events.example.no` |
+| MariaDB-vert | `db` |
+| Navn på databasen og appbrukeren | `event_hub` |
+| Databasebruker for installasjonen | `root` |
+| Passord for installasjonsbrukeren | Skjult inntasting i terminalen |
+
+Installasjonsbrukeren må kunne opprette en database og en bruker, og gi
+brukeren alle rettigheter i databasen. Skriptet oppretter databasen hvis
+den mangler. Det avbryter hvis databasen allerede har tabeller eller
+appbrukeren finnes fra før.
+
+Appbrukeren får `ALL PRIVILEGES` på sin egen database, inkludert rett til å
+endre tabeller og administrere MariaDB-jobber. Den får ingen globale
+rettigheter. Skriptet genererer et tilfeldig passord og lagrer appens
+innstillinger i `config.php` med filmodus `0600`. Installasjonsbrukerens
+innlogging lagres ikke. Appbrukeren oppretter tabellene og slettejobben.
+
+Behold `config.php` ved oppdatering. Kjør `php install.php` igjen for å
+bruke den lagrede appbrukeren uten nye spørsmål. Skriptet oppretter manglende
+tabeller og slettejobben uten å tømme eksisterende tabeller.
+
+### Webhotell med ferdig opprettet database
+
+Hvis leverandøren styrer databasebrukerne, opprett database og bruker i
+kontrollpanelet og gi brukeren full tilgang til sin database. Kopier
+[config.example.php](config.example.php) til `config.php` i prosjektroten
+og fyll ut verdiene før du kjører `php install.php`. Da hopper skriptet
+over veiviseren. Filen ligger utenfor dokumentroten og ignoreres av Git.
 
 Hvis webhotellet mangler støtte for MariaDB-jobber, kjør
 `php install.php --cron` og legg inn en cron-jobb som kjører
@@ -43,11 +74,11 @@ sertifikatnavnet med egne verdier.
 ```sh
 cd ~/vps-stack
 git clone https://github.com/sjefen6/event-hub.git www/event-hub
-cd www/event-hub
-cp config.example.php config.php
+docker compose exec --user www-data apache-php php /var/www/event-hub/install.php
 ```
 
-Fyll ut `config.php` med `db` som databasevert. Legg følgende i
+Bruk `db` som databasevert. Kjør som `www-data` slik at PHP kan lese
+konfigurasjonen etterpå. Legg følgende i
 `~/vps-stack/conf/apache/sites-enabled/event-hub.conf` med de vanlige
 [Apache-makroene](https://github.com/sjefen6/vps-stack/blob/master/conf/apache/httpd.conf).
 
@@ -66,12 +97,10 @@ Fyll ut `config.php` med `db` som databasevert. Legg følgende i
 </VirtualHost>
 ```
 
-Kjør installasjonen i den eksisterende PHP-containeren og last inn
-Apache-konfigurasjonen på nytt.
+Last inn Apache-konfigurasjonen på nytt.
 
 ```sh
 cd ~/vps-stack
-docker compose exec apache-php php /var/www/event-hub/install.php
 ./reload.sh
 ```
 
@@ -79,10 +108,19 @@ Hvis du velger `--cron`, kan vertsbrukerens crontab kjøre følgende linje.
 Tilpass stien til Docker ved behov.
 
 ```cron
-* * * * * /usr/bin/docker exec vps-apache-php php /var/www/event-hub/cleanup.php
+* * * * * /usr/bin/docker exec --user www-data vps-apache-php php /var/www/event-hub/cleanup.php
 ```
 
-Oppdater koden med `git -C ~/vps-stack/www/event-hub pull --ff-only`.
+Ved oppdatering kan du bruke de samme kommandoene hver gang.
+
+```sh
+cd ~/vps-stack
+git -C www/event-hub pull --ff-only
+docker compose exec -T --user www-data apache-php php /var/www/event-hub/install.php
+```
+
+Bruk også `--cron` ved oppdatering dersom du valgte det ved installasjon.
+
 Ved gjenoppretting fra en databasedump uten MariaDB-jobber må du kjøre
 `install.php` på nytt dersom du bruker MariaDB til opprydding.
 

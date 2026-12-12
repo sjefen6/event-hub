@@ -1,0 +1,6 @@
+# Only the disposable integration database needs a known administrator password.
+services:
+  db:
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: ""
+      MARIADB_ROOT_PASSWORD: ${TEST_ADMIN_PASSWORD:?}
