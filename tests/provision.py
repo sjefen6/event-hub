@@ -42,7 +42,7 @@ web("php", "-r", """
     $db->exec('CREATE TABLE upgrade_test (id INT)');
     $db->exec('ALTER TABLE upgrade_test ADD new_col INT');
     $db->exec('DROP TABLE upgrade_test');
-    $db->exec('CREATE EVENT purge_expired_events ON SCHEDULE EVERY 1 DAY DO SELECT 1');
+    $db->exec('DROP TABLE events');
     try {
         $db->exec('CREATE DATABASE myXhub');
         throw new RuntimeException('Unexpected access outside own database');
@@ -55,15 +55,15 @@ assert "eksisterende konfigurasjon" in web(*cli, "--dry-run")
 assert "Avbrutt" in web(*cli, expected=1)
 web("php", "-r", """
     require '/tmp/app/src/config.php';
-    if (!connectDatabase()->query('SHOW EVENTS')->fetchColumn()) {
+    if (connectDatabase()->query("SHOW TABLES LIKE 'events'")->fetchColumn()) {
         throw new RuntimeException('Preview or cancellation unexpectedly changed the database');
     }
 """)
 web(*cli, "--yes")
 web("php", "-r", """
     require '/tmp/app/src/config.php';
-    if (connectDatabase()->query('SHOW EVENTS')->fetchColumn()) {
-        throw new RuntimeException('Legacy cleanup event still exists');
+    if (!connectDatabase()->query("SHOW TABLES LIKE 'events'")->fetchColumn()) {
+        throw new RuntimeException('Missing table was not recreated');
     }
 """)
 assert web("sha256sum", "/tmp/app/config.php") == digest
