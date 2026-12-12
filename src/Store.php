@@ -37,7 +37,7 @@ final class Store
 
     private function one(string $sql, array $params): array
     {
-        return $this->query($sql, $params)->fetch() ?: throw new HttpError(404, 'Ikke funnet.');
+        return $this->query($sql, $params)->fetch() ?: throw new HttpError(404, t('Not found.'));
     }
 
     private function transaction(callable $work): mixed
@@ -108,7 +108,7 @@ final class Store
     public function delete(int $owner, string $id): void
     {
         if (!$this->query('DELETE FROM endpoints WHERE user_id = ? AND id = ?', [$owner, $id])->rowCount()) {
-            throw new HttpError(404, 'Ikke funnet.');
+            throw new HttpError(404, t('Not found.'));
         }
     }
 

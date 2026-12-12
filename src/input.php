@@ -26,14 +26,14 @@ function validUuid(mixed $value): bool
 function userHash(string $guid): string
 {
     if (!validUuid($guid)) {
-        throw new HttpError(400, 'Bruk en tilfeldig UUID v4 som brukernøkkel.');
+        throw new HttpError(400, t('Use a random UUID v4 as the user key.'));
     }
 
     $hex = str_replace('-', '', strtolower($guid));
     // Ignore version and variant before rejecting simple repeated patterns.
     $digits = substr($hex, 0, 12) . substr($hex, 13, 3) . substr($hex, 17);
     if (strlen(count_chars($digits, 3)) < 5 || preg_match('/\A(.{1,6})\1+\z/', $digits)) {
-        throw new HttpError(400, 'Brukernøkkelen er for enkel.');
+        throw new HttpError(400, t('The user key is too simple.'));
     }
     return hash('sha256', strtolower($guid), true);
 }
@@ -42,32 +42,32 @@ function endpointInput(bool $partial): array
 {
     $contentType = explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0];
     if (strtolower(trim($contentType)) !== 'application/json') {
-        throw new HttpError(415, 'Bruk application/json.');
+        throw new HttpError(415, t('Use application/json.'));
     }
     $body = file_get_contents('php://input', false, null, 0, 4097);
     if (strlen($body) > 4096) {
-        throw new HttpError(413, 'For stor forespørsel.');
+        throw new HttpError(413, t('The request is too large.'));
     }
     $data = json_decode($body, true, 8);
     $fields = ['name', 'emoji', 'background_color'];
     if (!is_array($data) || !$data || array_diff(array_keys($data), $fields)
         || (!$partial && array_diff($fields, array_keys($data)))) {
-        throw new HttpError(422, 'Gyldige felt er name, emoji og background_color.');
+        throw new HttpError(422, t('Valid fields are name, emoji and background_color.'));
     }
     foreach ($data as $value) {
         if (!is_string($value)) {
-            throw new HttpError(422, 'Alle felt må være tekst.');
+            throw new HttpError(422, t('All fields must be strings.'));
         }
     }
     if (isset($data['name'])) {
         $data['name'] = preg_replace('/\A\s+|\s+\z/u', '', $data['name']);
         if (!preg_match('/\A[^\p{Cc}]{1,80}\z/u', $data['name'])) {
-            throw new HttpError(422, 'Navnet må ha mellom 1 og 80 tegn.');
+            throw new HttpError(422, t('The name must have 1 to 80 characters.'));
         }
     }
     if (isset($data['background_color'])) {
         if (!preg_match('/\A#[a-f0-9]{6}\z/i', $data['background_color'])) {
-            throw new HttpError(422, 'Bruk en farge på formen #RRGGBB.');
+            throw new HttpError(422, t('Use a color in the form #RRGGBB.'));
         }
         $data['background_color'] = strtoupper($data['background_color']);
     }
@@ -77,7 +77,7 @@ function endpointInput(bool $partial): array
         $keycap = '[0-9#*]\x{FE0F}?\x{20E3}';
         if (!preg_match('/\A.{1,64}\z/u', $data['emoji'])
             || !preg_match("/\A(?:$flag|$keycap|$symbol(?:\x{200D}$symbol)*)\z/u", $data['emoji'])) {
-            throw new HttpError(422, 'Velg én emoji.');
+            throw new HttpError(422, t('Choose a single emoji.'));
         }
     }
     return $data;
@@ -87,14 +87,14 @@ function iconPng(string $emoji, string $color): string
 {
     $archive = new ZipArchive();
     if ($archive->open(dirname(__DIR__) . '/assets/twemoji.zip', ZipArchive::RDONLY) !== true) {
-        throw new RuntimeException('Kunne ikke åpne assets/twemoji.zip.');
+        throw new RuntimeException('Could not open assets/twemoji.zip.');
     }
     // Some keyboards include an optional emoji presentation selector.
     $entry = str_replace("\u{FE0F}", '', $emoji) . '.png';
     $png = $archive->getFromName($entry);
     $archive->close();
     if ($png === false) {
-        throw new HttpError(422, 'Emojien finnes ikke i ikonsettet.');
+        throw new HttpError(422, t('The emoji is not in the icon set.'));
     }
 
     $glyph = imagecreatefromstring($png);
@@ -104,7 +104,7 @@ function iconPng(string $emoji, string $color): string
     ob_start();
     try {
         if (!imagepng($icon)) {
-            throw new RuntimeException('Kunne ikke lage PNG-ikon.');
+            throw new RuntimeException('Could not create the PNG icon.');
         }
         return ob_get_contents();
     } finally {
@@ -127,28 +127,28 @@ function timestampFilter(mixed $value): string
             // Return the same validation error as for an invalid date format.
         }
     }
-    throw new HttpError(400, 'Tidspunkt må være ISO 8601 med tidssone.');
+    throw new HttpError(400, t('Timestamps must be ISO 8601 with a time zone.'));
 }
 
 function eventFilters(array $query): array
 {
     if (array_diff(array_keys($query), ['endpoint_id', 'from', 'to', 'after_id', 'limit'])) {
-        throw new HttpError(400, 'Ukjent filter.');
+        throw new HttpError(400, t('Unknown filter.'));
     }
     $filters = ['after_id' => 0, 'limit' => 100];
     foreach ($query as $key => $value) {
         $filters[$key] = match ($key) {
             'from', 'to' => timestampFilter($value),
-            'endpoint_id' => validUuid($value) ? strtolower($value) : throw new HttpError(400, 'Ugyldig endpoint_id.'),
+            'endpoint_id' => validUuid($value) ? strtolower($value) : false,
             'limit' => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000]]),
             'after_id' => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]),
         };
         if ($filters[$key] === false) {
-            throw new HttpError(400, "Ugyldig $key.");
+            throw new HttpError(400, t('Invalid {key}.', ['key' => $key]));
         }
     }
     if (isset($filters['from'], $filters['to']) && $filters['from'] >= $filters['to']) {
-        throw new HttpError(400, 'from må være før to.');
+        throw new HttpError(400, t('from must be before to.'));
     }
     return $filters;
 }

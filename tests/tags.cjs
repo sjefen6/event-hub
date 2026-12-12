@@ -84,7 +84,7 @@ async function exercise(engine) {
         const old = {'1': {name: 'Gammel', url: target}};
         await page.fill('#backup', JSON.stringify({...JSON.parse(backup), ...old}));
         await page.click('#restore button');
-        assert.equal(await page.textContent('#error'), 'Ugyldig');
+        assert.equal(await page.textContent('#error'), 'Invalid');
         assert(await page.isVisible('#empty'));
         await page.fill('#backup', backup);
         await page.click('#restore button');
@@ -102,11 +102,11 @@ async function exercise(engine) {
             JSON.stringify({...JSON.parse(backup), ...old}));
         const response = await page.goto(base + '/tag/1?name=Rød');
         assert.equal(response.status(), 400);
-        assert.equal(await page.textContent('h1'), 'Ugyldig');
+        assert.equal(await page.textContent('h1'), 'Invalid');
         await page.click('a[href="/"]');
         await page.waitForSelector('#manager');
         assert.equal(await page.locator('#list li').count(), 2);
-        assert.equal(await page.textContent('#list li:has-text("Gammel") small'), 'Ugyldig');
+        assert.equal(await page.textContent('#list li:has-text("Gammel") small'), 'Invalid');
         await page.click('#export');
         assert.equal(await page.inputValue('#copyText'), backup);
         await page.click('#close');

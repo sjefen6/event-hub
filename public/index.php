@@ -2,12 +2,14 @@
 declare(strict_types=1);
 
 require __DIR__ . '/../src/config.php';
+require __DIR__ . '/../src/language.php';
 require __DIR__ . '/../src/input.php';
 require __DIR__ . '/../src/Store.php';
 require __DIR__ . '/../src/pages.php';
 
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
+header('Vary: Accept-Language');
 header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex, nofollow');
 header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -24,7 +26,7 @@ function allow(string ...$methods): void
 {
     if (!in_array($_SERVER['REQUEST_METHOD'], $methods, true)) {
         header('Allow: ' . implode(', ', $methods));
-        throw new HttpError(405, 'Metoden støttes ikke.');
+        throw new HttpError(405, t('Method not allowed.'));
     }
 }
 
@@ -51,7 +53,7 @@ function api(string $guid, string $collection, ?string $id): never
         jsonResponse($store->events($store->owner($hash), eventFilters($_GET)));
     }
     if ($collection !== 'endpoints') {
-        throw new HttpError(404, 'Ikke funnet.');
+        throw new HttpError(404, t('Not found.'));
     }
     if ($id === null) {
         allow('GET', 'POST');
@@ -61,7 +63,7 @@ function api(string $guid, string $collection, ?string $id): never
         jsonResponse(array_map('describeEndpoint', $store->endpoints($store->owner($hash))));
     }
     if (!validUuid($id)) {
-        throw new HttpError(404, 'Ikke funnet.');
+        throw new HttpError(404, t('Not found.'));
     }
     allow('PATCH', 'DELETE');
     $owner = $store->owner($hash);
@@ -76,7 +78,7 @@ function api(string $guid, string $collection, ?string $id): never
 function webhook(string $hook, bool $app, ?string $page): never
 {
     if (!validUuid($hook)) {
-        throw new HttpError(404, 'Ikke funnet.');
+        throw new HttpError(404, t('Not found.'));
     }
     allow('GET');
     $hook = strtolower($hook);
@@ -117,7 +119,7 @@ function webhook(string $hook, bool $app, ?string $page): never
     }
     $time = $_GET['t'] ?? null;
     if (!is_string($time) || !preg_match('/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\z/', $time)) {
-        throw new HttpError(400, 'Mangler tidspunkt for kvitteringen.');
+        throw new HttpError(400, t('The receipt is missing its time.'));
     }
     showPage($path, $appearance, $time);
 }
@@ -133,7 +135,7 @@ try {
         $tag = rawurldecode($match[1] ?? '');
         if (!validUuid($tag)) {
             http_response_code(400);
-            showPageError('Ugyldig');
+            showPageError(t('Invalid'));
         }
         showHome(strtolower($tag), isset($match[2]));
     }
@@ -146,7 +148,7 @@ try {
     if (preg_match('~^/app/([^/]+)(?:/(add|done|info|manifest\.webmanifest|icon\.png))?$~D', $path, $match)) {
         webhook($match[1], true, $match[2] ?? null);
     }
-    throw new HttpError(404, 'Ikke funnet.');
+    throw new HttpError(404, t('Not found.'));
 } catch (Throwable $error) {
     if ($error instanceof HttpError) {
         $status = $error->getCode();
@@ -154,11 +156,11 @@ try {
     } else {
         error_log(sprintf('Event Hub: %s (%s) at %s:%d', $error::class, $error->getCode(), basename($error->getFile()), $error->getLine()));
         $status = 500;
-        $message = 'En intern feil oppstod.';
+        $message = t('An internal error occurred.');
     }
     if (str_starts_with($path, '/app/')) {
         http_response_code($status);
-        showPageError('Noe gikk galt', $status === 404 ? 'Fant ikke knappen. Den kan ha blitt slettet.' : $message);
+        showPageError(t('Something went wrong'), $status === 404 ? t('Button not found. It may have been deleted.') : $message);
     }
     jsonResponse(['error' => $message], $status);
 }

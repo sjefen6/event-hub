@@ -11,9 +11,9 @@ from urllib.parse import urlencode, urlsplit
 ADDRESS = sys.argv[1]
 
 
-def request(path, method="GET", body=None, status=200):
+def request(path, method="GET", body=None, status=200, language=None):
     connection = http.client.HTTPConnection(ADDRESS, timeout=15)
-    headers = {}
+    headers = {"Accept-Language": language} if language else {}
     if body is not None:
         body = json.dumps(body)
         headers["Content-Type"] = "application/json"
@@ -25,6 +25,7 @@ def request(path, method="GET", body=None, status=200):
     # Apache itself may return a 404 for missing PHP files outside the app routes.
     if path.startswith(("/api/", "/app/", "/hook/")):
         assert "no-store" in response.getheader("Cache-Control", "")
+        assert "Accept-Language" in response.getheader("Vary", "")
     if status == 303:
         return response.getheader("Location")
     if not raw:
@@ -56,17 +57,29 @@ home = request("/")
 assert "<h1>Event Hub</h1>" in home
 assert 'href="https://github.com/sjefen6/event-hub"' in home
 assert "/hook/" not in home and "/api/" not in home
-assert "Mine NFC-brikker" in home and 'src="/tags.js"' in home
+assert "My NFC tags" in home and 'src="/tags.js"' in home
 request("/", "HEAD")
 request("/", "POST", status=405)
 request("/unknown", status=404)
 print("OK: public homepage and GitHub link")
+
+norwegian = "nb-NO,nb;q=0.9,en;q=0.8"
+for accepted in [None, "", "*", "de", "en-GB,en;q=0.9,nb;q=0.8", "nb;q=0,en", "nb;q=0.5,en;q=0.7", "nbx,english,en"]:
+    page = request("/", language=accepted)
+    assert '<html lang="en">' in page and "My NFC tags" in page, accepted
+for accepted in [norwegian, "nb", "NO", "nn-NO", "sv,no;q=0.5", "nb,en", " nb-NO ; q=0.8 , en ; q=0.7"]:
+    page = request("/", language=accepted)
+    assert '<html lang="nb">' in page and "Mine NFC-brikker" in page, accepted
+assert request("/unknown", status=404) == {"error": "Not found."}
+assert request("/unknown", status=404, language=norwegian) == {"error": "Ikke funnet."}
+print("OK: English by default, Norwegian when the client prefers it")
 
 tag_id = str(uuid.uuid4())
 tag_path = "/tag/" + tag_id
 tag = request(tag_path + "?url=https://example.org")
 nfc_guide = 'href="https://github.com/sjefen6/event-hub/blob/main/nfc/README.md"'
 assert nfc_guide in tag
+assert nfc_guide.replace(".md", ".nb.md") in request(tag_path, language=norwegian)
 assert f'data-tag="{tag_id}"' in tag and "example.org" not in tag
 assert 'data-edit' not in tag
 assert 'data-edit' in request(tag_path + "/edit")
@@ -76,11 +89,12 @@ request(tag_path, "POST", status=405)
 for invalid in ["", "1", "kaffemaskin", "%3Cscript%3E", str(uuid.UUID(int=0)), str(uuid.uuid1()),
                 tag_id.replace("-", ""), tag_id[:19] + "7" + tag_id[20:]]:
     message = request("/tag/" + invalid, status=400)
-    assert "<h1>Ugyldig</h1>" in message and "<p>" not in message and "tags.js" not in message
+    assert "<h1>Invalid</h1>" in message and "<p>" not in message and "tags.js" not in message
 request("/tag/1/edit", status=400)
 request("/tag/a/b", status=404)
 assert "localStorage" in request("/tag-tools.js")
 request("/tags.js")
+assert "Brikkelenken er kopiert." in request("/language.js")
 request("/tags.css")
 print("OK: NFC setup route, tag IDs, HTTP methods and local assets")
 
@@ -94,6 +108,8 @@ for bad in ["null", "00000000-0000-0000-0000-000000000000", "00000000-0000-4000-
 for bad in [{"name": "  "}, {"emoji": "AB"}, {"emoji": "☕☕"}, {"emoji": "2"},
             {"emoji": None}, {"background_color": "red"}, {"id": "123"}]:
     request(endpoints, "POST", coffee | bad, 422)
+assert request(endpoints, "POST", coffee | {"emoji": "AB"}, 422) == {"error": "Choose a single emoji."}
+assert request(endpoints, "POST", coffee | {"emoji": "AB"}, 422, norwegian) == {"error": "Velg én emoji."}
 request(endpoints, status=404)
 assert sql("SELECT COUNT(*) FROM users") == "0"
 print("OK: GUID and payload validation, no account on failure")
@@ -124,10 +140,11 @@ request(hook, "POST", status=405)
 print("OK: owner isolation, separate webhook key and HTTP methods")
 
 html = request(setup)
-assert "Legg til" in html and owner not in html
+assert "Add to Home Screen" in html and owner not in html
 assert 'data-app="' + app + '"' in html and 'shortcuts://' not in html
 assert 'id="android"' in html and 'id="link-tag"' in html
 assert nfc_guide in html
+assert "Legg til på Hjem-skjerm" in request(setup, language=norwegian)
 request("/setup.css")
 request("/setup.js")
 assert request(app + "/info") == {"name": first["name"], "emoji": first["emoji"]}
@@ -138,7 +155,8 @@ assert png.startswith(b"\x89PNG") and struct.unpack(">II", png[16:24]) == (180, 
 assert events()["events"] == []
 receipt = request(app, status=303)
 assert receipt.startswith(app + "/done?")
-assert "Registrert" in request(receipt)
+assert "✓ Recorded" in request(receipt)
+assert "✓ Registrert" in request(receipt, language=norwegian)
 request(receipt)
 assert len(events()["events"]) == 1
 url = endpoints + "/" + first["id"]
@@ -171,6 +189,8 @@ assert not events(to=stamp, endpoint_id=second["id"])["events"]
 for bad in ["limit=1001", "after_id=-1", "from=2026-02-30T00:00:00Z",
             "from=2026-12-24", "to[]=today", "endpoint_id=abc", "wrong=1"]:
     request(api + "/events?" + bad, status=400)
+assert request(api + "/events?endpoint_id=abc", status=400) == {"error": "Invalid endpoint_id."}
+assert request(api + "/events?limit=0", status=400, language=norwegian) == {"error": "Ugyldig limit."}
 print("OK: filtering, time boundaries and pagination")
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:

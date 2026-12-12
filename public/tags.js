@@ -2,6 +2,7 @@ import {
     byId, notice, error, uuidV4, tagLink, destination, createsLoop, eventPath, eventLabel,
     parseTags, readTags, serialize, save, resetFeedback, run, copy,
 } from './tag-tools.js';
+import {t} from './language.js';
 
 const pair = byId('pair');
 
@@ -11,7 +12,7 @@ function openTag() {
     const saved = stored.get(id);
     if (saved?.url && !pair.hasAttribute('data-edit')) {
         if (createsLoop(stored, id)) {
-            error.textContent = 'Brikken peker tilbake til seg selv. Fjern koblingen på forsiden.';
+            error.textContent = t('The tag points back to itself. Remove the link on the home page.');
             return;
         }
         location.replace(saved.url);
@@ -23,11 +24,11 @@ function openTag() {
     name.value = saved?.name ?? suggestion.trim().slice(0, name.maxLength);
     target.value = saved?.url ?? '';
     if (saved) {
-        byId('title').textContent = 'Rediger brikke';
-        byId('connect').querySelector('button').textContent = 'Lagre endringer';
+        byId('title').textContent = t('Edit tag');
+        byId('connect').querySelector('button').textContent = t('Save changes');
     }
     pair.hidden = byId('address').hidden = false;
-    byId('address').onclick = () => copy(tagLink(id, name.value.trim()), 'Brikkelenken er kopiert.');
+    byId('address').onclick = () => copy(tagLink(id, name.value.trim()), t('Tag link copied.'));
     byId('connect').onsubmit = event => {
         event.preventDefault();
         run(() => {
@@ -35,18 +36,18 @@ function openTag() {
             try {
                 if (target.value.trim()) url = destination(target.value);
             } catch {
-                error.textContent = 'Ugyldig lenke';
+                error.textContent = t('Invalid link');
                 return;
             }
             const tags = readTags();
             const current = tags.get(id);
             if (current?.url !== saved?.url || current?.name !== saved?.name) {
-                error.textContent = 'Brikken er endret i en annen fane. Last siden på nytt.';
+                error.textContent = t('The tag was changed in another tab. Reload the page.');
                 return;
             }
             tags.set(id, {name: name.value.trim(), url: url?.href ?? ''});
             if (createsLoop(tags, id)) {
-                error.textContent = 'Brikken kan ikke peke tilbake til seg selv.';
+                error.textContent = t('A tag cannot point back to itself.');
                 return;
             }
             save(tags);
@@ -79,8 +80,8 @@ function renderTags() {
         const address = row.querySelector('.address');
         if (uuidV4.test(id)) {
             edit.href = tagLink(id) + '/edit';
-            edit.setAttribute('aria-label', (url ? 'Rediger ' : 'Legg til lenke for ') + label);
-            detail.textContent = url ? new URL(url).host : 'Legg til lenke';
+            edit.setAttribute('aria-label', url ? t('Edit {tag}', {tag: label}) : t('Add a link to {tag}', {tag: label}));
+            detail.textContent = url ? new URL(url).host : t('Add link');
             const event = eventPath(url);
             if (event) {
                 eventLabel(event).then(linked => {
@@ -88,21 +89,21 @@ function renderTags() {
                 });
             }
             detail.classList.toggle('unlinked', !url);
-            address.setAttribute('aria-label', 'Kopier brikkelenken til ' + label);
-            address.onclick = () => copy(tagLink(id, name), 'Brikkelenken er kopiert.');
+            address.setAttribute('aria-label', t('Copy the tag link for {tag}', {tag: label}));
+            address.onclick = () => copy(tagLink(id, name), t('Tag link copied.'));
         } else {
-            detail.textContent = 'Ugyldig';
+            detail.textContent = t('Invalid');
             address.hidden = true;
         }
         const remove = row.querySelector('.delete');
-        remove.setAttribute('aria-label', 'Slett brikken ' + label);
+        remove.setAttribute('aria-label', t('Delete the tag {tag}', {tag: label}));
         remove.onclick = () => run(() => {
-            if (!confirm('Slette brikken «' + label + '» i denne nettleseren?')) return;
+            if (!confirm(t('Delete the tag “{tag}” from this browser?', {tag: label}))) return;
             const current = readTags();
             current.delete(id);
             save(current);
             renderTags();
-            notice.textContent = 'Brikken er slettet.';
+            notice.textContent = t('Tag deleted.');
         });
         list.append(row);
     }
@@ -112,9 +113,9 @@ function manageTags() {
     byId('export').onclick = () => run(() => {
         const tags = readTags();
         const valid = new Map([...tags].filter(([id]) => uuidV4.test(id)));
-        const warning = valid.size < tags.size ? ' Brikker med ugyldig ID utelates.' : '';
-        if (confirm('Kopiere koblinger, inkludert hemmelige lenker?' + warning)) {
-            copy(serialize(valid), 'Koblingene er kopiert.');
+        const warning = valid.size < tags.size ? ' ' + t('Tags with an invalid ID are left out.') : '';
+        if (confirm(t('Copy tags, including secret links?') + warning)) {
+            copy(serialize(valid), t('Tags copied.'));
         }
     });
     const restore = byId('restore');
@@ -134,17 +135,17 @@ function manageTags() {
                 imported = parseTags(byId('backup').value);
                 if (!imported.size) throw new Error();
             } catch {
-                error.textContent = 'Ugyldig kopi. Lim inn hele teksten fra «Kopier koblinger».';
+                error.textContent = t('Invalid copy. Paste the whole text from “Copy tags”.');
                 return;
             }
             for (const [id, entry] of imported) {
                 if (!uuidV4.test(id)) {
-                    error.textContent = 'Ugyldig';
+                    error.textContent = t('Invalid');
                     return;
                 }
                 const current = tags.get(id);
                 if (current?.url && entry.url && current.url !== entry.url) {
-                    error.textContent = '«' + id + '» er koblet til en annen lenke. Ingen koblinger ble importert.';
+                    error.textContent = t('“{tag}” already has a different link. No tags were imported.', {tag: id});
                     return;
                 }
                 tags.set(id, {name: current?.name || entry.name, url: current?.url || entry.url});
@@ -152,7 +153,7 @@ function manageTags() {
             save(tags);
             byId('import').click();
             renderTags();
-            notice.textContent = 'Koblingene er importert.';
+            notice.textContent = t('Tags imported.');
         });
     };
     window.addEventListener('storage', () => run(renderTags));

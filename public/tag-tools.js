@@ -1,4 +1,4 @@
-'use strict';
+import {t} from './language.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'event-hub.tags.v1';
@@ -49,7 +49,7 @@ function eventPath(address) {
 
 const eventLabels = new Map();
 
-// Resolves to e.g. «☕ Kaffe», or '' when the event is unknown. Never registers an event.
+// Resolves to e.g. “☕ Coffee”, or '' when the event is unknown. Never registers an event.
 function eventLabel(path) {
     if (!eventLabels.has(path)) {
         eventLabels.set(path, fetch(path + '/info')
@@ -95,7 +95,7 @@ function run(action) {
     try {
         action();
     } catch {
-        error.textContent = 'Kunne ikke bruke lokal lagring. Sjekk at nettleseren tillater lagring på dette nettstedet.';
+        error.textContent = t('Could not use local storage. Check that the browser allows this site to store data.');
     }
 }
 
