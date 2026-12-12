@@ -128,11 +128,6 @@ Når `config.php` finnes, brukes lagret domene og appbruker. Skriptet leser
 da ikke root-passordet. For automatiserte oppgraderinger kan du bruke
 `./www/event-hub/install-vps-stack.sh --yes` for å fortsette uten tastetrykk.
 
-Ved oppgradering fra tidligere versjoner fjerner
-installasjonsskriptet den gamle MariaDB-jobben `purge_expired_events` hvis
-den finnes og er synlig for appbrukeren. Fjern en eventuell tidligere
-cron-oppføring for `cleanup.php`.
-
 ## Lokal utvikling med Docker
 
 Du trenger Docker med Compose og OpenSSL. Docker setter opp en egen database
@@ -309,7 +304,6 @@ Ved slutten av et vellykket API- eller webhook-kall sjekker Event Hub om noen
 hendelser var utløpt ved siste hele time. I så fall sletter tjenesten opptil
 500 av de eldste radene. Neste kall tar resten i tilsvarende porsjoner.
 Er tjenesten inaktiv, blir utløpte rader liggende til trafikken tar seg opp.
-Dette krever verken cron eller MariaDBs jobbplanlegger.
 
 ## Emoji-ikoner
 

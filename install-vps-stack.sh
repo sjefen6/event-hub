@@ -26,7 +26,6 @@ if [[ -f $app/config.php ]]; then
 Oppdatering av Event Hub
   1. Skriptet leser domenet og databaseinnloggingen fra $app/config.php.
   2. Det oppretter manglende tabeller for brukere, knapper og hendelser.
-  3. Det fjerner den gamle slettejobben purge_expired_events hvis den finnes.
 
 Eksisterende data, databasebruker og config.php beholdes.
 Skriptet leser ikke root-passordet. Et oppgitt domene ignoreres.

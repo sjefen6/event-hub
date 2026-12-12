@@ -25,7 +25,6 @@ if ($mode !== '--yes') {
 Event Hub med eksisterende konfigurasjon
   1. Skriptet leser databaseinnloggingen fra $source.
   2. Det oppretter manglende tabeller for brukere, knapper og hendelser.
-  3. Det fjerner den gamle slettejobben purge_expired_events hvis den finnes.
 
 Eksisterende data, databasebruker og konfigurasjon beholdes.
 
@@ -67,11 +66,6 @@ try {
     $db = $configured ? connectDatabase() : provisionDatabase();
 
     $db->exec(file_get_contents(__DIR__ . '/database/schema.sql'));
-    // Older installations used a MariaDB event. New installs need no EVENT privilege.
-    if ($db->query("SELECT 1 FROM information_schema.EVENTS
-        WHERE EVENT_SCHEMA = DATABASE() AND EVENT_NAME = 'purge_expired_events'")->fetchColumn()) {
-        $db->exec('DROP EVENT IF EXISTS purge_expired_events');
-    }
     echo "Tabellene i " . config()['db_name'] . " er klare.\n";
 } catch (Throwable $error) {
     fwrite(STDERR, "Installasjonen er ikke fullført. " . $error->getMessage() . "\n");
