@@ -16,7 +16,7 @@ services:
   db:
     image: mariadb:11
     restart: unless-stopped
-    command: ["--event-scheduler=ON", "--default-time-zone=+00:00"]
+    command: ["--default-time-zone=+00:00"]
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
       MARIADB_DATABASE: event_hub
@@ -25,7 +25,6 @@ services:
     volumes:
       - data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ./database/purge.sql:/docker-entrypoint-initdb.d/02-purge.sql:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s

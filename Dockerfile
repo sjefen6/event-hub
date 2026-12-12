@@ -9,6 +9,6 @@ RUN apt-get update \
 
 COPY assets/ /var/www/assets/
 COPY database/ /var/www/database/
-COPY install.php cleanup.php /var/www/
+COPY install.php /var/www/
 COPY src/ /var/www/src/
 COPY public/ /var/www/html/

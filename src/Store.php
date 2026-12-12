@@ -8,6 +8,24 @@ final class Store
     public function __construct()
     {
         $this->db = connectDatabase();
+        register_shutdown_function($this->purgeExpired(...));
+    }
+
+    private function purgeExpired(): void
+    {
+        if (http_response_code() >= 400) {
+            return;
+        }
+        // Group expirations by hour. The indexed check avoids taking write
+        // locks when there is nothing to do. Large backlogs drain over several requests.
+        $expired = "expires_at <= DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:00:00')";
+        try {
+            if ($this->db->query("SELECT 1 FROM events WHERE $expired LIMIT 1")->fetchColumn()) {
+                $this->db->exec("DELETE FROM events WHERE $expired ORDER BY expires_at LIMIT 500");
+            }
+        } catch (PDOException $error) {
+            error_log('Event Hub cleanup failed: ' . $error->getCode());
+        }
     }
 
     private function query(string $sql, array $params): PDOStatement

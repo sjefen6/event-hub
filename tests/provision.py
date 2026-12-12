@@ -17,7 +17,7 @@ def web(*command, stdin="", expected=0):
 
 
 def install(name, expected=0):
-    return web("env", "-u", "DB_USER", "php", "/tmp/app/install.php", "--auto",
+    return web("env", "-u", "DB_USER", "php", "/tmp/app/install.php",
                stdin=f"https://test.local\n\n{name}\nroot\n{password}\n", expected=expected)
 
 
@@ -37,7 +37,7 @@ web("php", "-r", """
     $db->exec('CREATE TABLE upgrade_test (id INT)');
     $db->exec('ALTER TABLE upgrade_test ADD new_col INT');
     $db->exec('DROP TABLE upgrade_test');
-    $db->exec('DROP EVENT purge_expired_events');
+    $db->exec('CREATE EVENT purge_expired_events ON SCHEDULE EVERY 1 DAY DO SELECT 1');
     try {
         $db->exec('CREATE DATABASE myXhub');
         throw new RuntimeException('Unexpected access outside own database');
@@ -46,6 +46,12 @@ web("php", "-r", """
     }
 """, stdin=password + "\n")
 digest = web("sha256sum", "/tmp/app/config.php")
-assert "MariaDB sletter" in web("env", "-u", "DB_USER", "php", "/tmp/app/install.php")
+web("env", "-u", "DB_USER", "php", "/tmp/app/install.php")
+web("php", "-r", """
+    require '/tmp/app/src/config.php';
+    if (connectDatabase()->query('SHOW EVENTS')->fetchColumn()) {
+        throw new RuntimeException('Legacy cleanup event still exists');
+    }
+""")
 assert web("sha256sum", "/tmp/app/config.php") == digest
 print("OK: CLI provisioning, scoped database privileges, unattended reinstall")

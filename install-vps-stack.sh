@@ -9,19 +9,13 @@ if [[ ! -f compose.yaml || ! -f $app/install.php ]]; then
     exit 1
 fi
 
-domain=
-if [[ $# -gt 0 && $1 != --cron ]]; then
-    domain=$1
-    shift
-fi
-mode=${1:---auto}
-if [[ $# -gt 1 || ($mode != --auto && $mode != --cron) ]] ||
-    [[ -n $domain && ! $domain =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ ]]; then
-    echo "Bruk install-vps-stack.sh [events.example.no] [--cron]" >&2
+domain=${1:-}
+if [[ $# -gt 1 || (-n $domain && ! $domain =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$) ]]; then
+    echo "Bruk install-vps-stack.sh [events.example.no]" >&2
     exit 1
 fi
 
-installer=(docker compose exec -T --user www-data apache-php php /var/www/event-hub/install.php "$mode")
+installer=(docker compose exec -T --user www-data apache-php php /var/www/event-hub/install.php)
 if [[ -f $app/config.php ]]; then
     echo "Bruker domenet og databasebrukeren fra config.php."
     exec "${installer[@]}" </dev/null

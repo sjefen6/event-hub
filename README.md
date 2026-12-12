@@ -14,8 +14,8 @@ Bruk Apache 2.4 med `mod_dir`, PHP 8.1 eller nyere med `pdo_mysql`, `gd`
 (`AllowOverride Indexes` eller `All`). Applikasjonen kjører på roten av et
 domene eller underdomene.
 
-Klon repoet eller last opp `public/`, `src/`, `assets/`, `database/`,
-`install.php` og `cleanup.php`. Ta med den skjulte filen `public/.htaccess`.
+Klon repoet eller last opp `public/`, `src/`, `assets/`, `database/`
+og `install.php`. Ta med den skjulte filen `public/.htaccess`.
 Kjør installasjonen fra prosjektroten som brukeren som kjører PHP.
 
 ```sh
@@ -41,14 +41,14 @@ den mangler. Det avbryter hvis databasen allerede har tabeller eller
 appbrukeren finnes fra før.
 
 Appbrukeren får `ALL PRIVILEGES` på sin egen database, inkludert rett til å
-endre tabeller og administrere MariaDB-jobber. Den får ingen globale
+opprette og endre tabeller. Den får ingen globale
 rettigheter. Skriptet genererer et tilfeldig passord og lagrer appens
 innstillinger i `config.php` med filmodus `0600`. Installasjonsbrukerens
-innlogging lagres ikke. Appbrukeren oppretter tabellene og slettejobben.
+innlogging lagres ikke. Appbrukeren oppretter tabellene.
 
 Behold `config.php` ved oppdatering. Kjør `php install.php` igjen for å
 bruke den lagrede appbrukeren uten nye spørsmål. Skriptet oppretter manglende
-tabeller og slettejobben uten å tømme eksisterende tabeller.
+tabeller uten å tømme eksisterende tabeller.
 
 ### Webhotell med ferdig opprettet database
 
@@ -58,11 +58,8 @@ kontrollpanelet og gi brukeren full tilgang til sin database. Kopier
 og fyll ut verdiene før du kjører `php install.php`. Da hopper skriptet
 over veiviseren. Filen ligger utenfor dokumentroten og ignoreres av Git.
 
-Hvis webhotellet mangler støtte for MariaDB-jobber, kjør
-`php install.php --cron` og legg inn en cron-jobb som kjører
-`php /full/sti/til/event-hub/cleanup.php` hvert minutt. Velg én av metodene.
 På et webhotell uten terminal kan du importere [schema.sql](database/schema.sql)
-i kontrollpanelet og bruke cron for opprydding.
+i kontrollpanelet. Vanlige forespørsler rydder opp i utløpte hendelser.
 
 ### Eksempel for vps-stack
 
@@ -82,10 +79,6 @@ kjører PHP som `www-data` i den eksisterende `apache-php`-containeren. Ved
 første installasjon leser det `secrets/db-root-password.txt` på verten og
 sender svarene til veiviseren via standard inn. Det oppretter databasen og
 brukeren `event_hub` på `db`. Bare appens innlogging lagres i `config.php`.
-
-Skriptet bruker `--auto` for å opprette en slettejobb i MariaDB når
-jobbplanleggeren er aktiv. Ellers får du beskjed om å sette opp cron som
-vist nedenfor. Det endrer ingen globale innstillinger eller Apache-filer.
 
 Legg følgende i
 `~/vps-stack/conf/apache/sites-enabled/event-hub.conf` med de vanlige
@@ -113,14 +106,6 @@ cd ~/vps-stack
 ./reload.sh
 ```
 
-Hvis skriptet ber deg sette opp cron, legg denne linjen i vertsbrukerens
-crontab. Det samme gjelder hvis du valgte `--cron` etter domenet for å
-bruke cron uansett. Tilpass stien til Docker ved behov.
-
-```cron
-* * * * * /usr/bin/docker exec --user www-data vps-apache-php php /var/www/event-hub/cleanup.php
-```
-
 Ved oppdatering kan du bruke de samme kommandoene hver gang.
 
 ```sh
@@ -130,16 +115,15 @@ git -C www/event-hub pull --ff-only
 ```
 
 Når `config.php` finnes, brukes lagret domene og appbruker. Skriptet leser
-da ikke root-passordet. Bruk også `--cron` ved oppdatering hvis du valgte
-det eksplisitt ved installasjon.
-
-Ved gjenoppretting fra en databasedump uten MariaDB-jobber må du kjøre
-`install.php` på nytt dersom du bruker MariaDB til opprydding.
+da ikke root-passordet. Ved oppgradering fra tidligere versjoner fjerner
+installasjonsskriptet den gamle MariaDB-jobben `purge_expired_events` hvis
+den finnes og er synlig for appbrukeren. Fjern en eventuell tidligere
+cron-oppføring for `cleanup.php`.
 
 ## Lokal utvikling med Docker
 
-Du trenger Docker med Compose og OpenSSL. Docker setter opp en egen database,
-importerer tabellene og aktiverer opprydding ved første oppstart med tomt
+Du trenger Docker med Compose og OpenSSL. Docker setter opp en egen database
+og importerer tabellene ved første oppstart med tomt
 datavolum. Utviklingsimaget leser miljøvariabler og inneholder ingen lokal
 `config.php`. Kjør fra prosjektmappen.
 
@@ -302,10 +286,17 @@ i nummerserien, og slettede hendelser sendes ikke som egne varsler.
   Unngå å dele aktive webhook-lenker der en forhåndsvisning kan utløse GET.
 - Alle som kan nå tjenesten, kan opprette egne brukere med nye GUID-er.
   Vurder trafikkbegrensning i proxyen hvis tjenesten eksponeres på internett.
-- Hendelser utløper etter tre kalendermåneder i UTC. API-et filtrerer dem
-  bort ved utløp. MariaDB-jobben `purge_expired_events` eller cron-jobben
-  sletter utløpte rader hvert minutt. Sletting av en knapp sletter hendelsene i samme
-  transaksjon. Brukere og knapper har ingen automatisk utløpsdato.
+- Hendelser utløper etter tre kalendermåneder i UTC og skjules umiddelbart
+  i API-et. Sletting av en knapp sletter hendelsene i samme transaksjon.
+  Brukere og knapper har ingen automatisk utløpsdato.
+
+### Automatisk opprydding
+
+Ved slutten av et vellykket API- eller webhook-kall sjekker Event Hub om noen
+hendelser var utløpt ved siste hele time. I så fall sletter tjenesten opptil
+500 av de eldste radene. Neste kall tar resten i tilsvarende porsjoner.
+Er tjenesten inaktiv, blir utløpte rader liggende til trafikken tar seg opp.
+Dette krever verken cron eller MariaDBs jobbplanlegger.
 
 ## Emoji-ikoner
 

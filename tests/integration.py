@@ -52,7 +52,7 @@ other = "/api/" + str(uuid.uuid4())
 endpoints = api + "/endpoints"
 coffee = {"name": "Kaffe", "emoji": "☕", "background_color": "#fec78b"}
 
-for private in ["config.php", "install.php", "cleanup.php", "database/schema.sql", "assets/twemoji.zip"]:
+for private in ["config.php", "install.php", "database/schema.sql", "assets/twemoji.zip"]:
     request("/" + private, status=404)
 print("OK: installer, settings and source assets outside document root")
 
@@ -144,10 +144,10 @@ assert [row["id"] for row in all_events] == list(range(1, 125))
 assert events()["has_more"] and len(events()["events"]) == 100
 print("OK: 120 concurrent calls across two endpoints, consecutive IDs")
 
-assert sql("SELECT @@event_scheduler") == "ON"
-assert sql("SELECT STATUS FROM information_schema.EVENTS WHERE EVENT_NAME='purge_expired_events'") == "ENABLED"
+assert sql("SELECT COUNT(*) FROM information_schema.EVENTS WHERE EVENT_SCHEMA = DATABASE()") == "0"
 sql("UPDATE events SET recorded_at = UTC_TIMESTAMP(3) - INTERVAL 4 MONTH WHERE id=4")
 assert len(events(endpoint_id=second["id"])["events"]) == 60
+assert sql("SELECT COUNT(*) FROM events WHERE id=4") == "0"
 request(url, "DELETE", status=204)
 request(hook, status=404)
 request(setup, status=404)
@@ -157,3 +157,17 @@ assert request(endpoints) == [second]
 request(second_hook)
 assert events(after_id=124)["next_after_id"] == 125
 print("OK: expiration, cascading delete and cursor continuity")
+
+# A single request can clear at most one batch, even after extended inactivity.
+sql("""INSERT INTO events (user_id, id, endpoint_id, recorded_at)
+       SELECT user_id, 1000 + seq, endpoint_id, UTC_TIMESTAMP() - INTERVAL 4 MONTH
+       FROM events CROSS JOIN seq_1_to_501 WHERE id = 125""")
+expired = "SELECT COUNT(*) FROM events WHERE expires_at <= UTC_TIMESTAMP(3)"
+request("/hook/" + str(uuid.uuid4()), status=404)
+assert sql(expired) == "501"
+assert len(events()["events"]) == 61
+assert sql(expired) == "1"
+request(second_hook)
+assert sql(expired) == "0"
+assert events(after_id=125)["next_after_id"] == 126
+print("OK: bounded cleanup on reads and webhooks, expired rows never returned")
