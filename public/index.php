@@ -121,6 +121,10 @@ function webhook(string $hook, bool $app, ?string $page): never
 
 $path = explode('?', $_SERVER['REQUEST_URI'], 2)[0];
 try {
+    if ($path === '/') {
+        allow('GET', 'HEAD');
+        showHome();
+    }
     if (preg_match('~^/api/([^/]+)/(endpoints|events)(?:/([^/]+))?$~D', $path, $match)) {
         api($match[1], $match[2], $match[3] ?? null);
     }

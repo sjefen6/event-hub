@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="public/icon.svg" width="64" height="64" alt="">
 
 # Event Hub
 
@@ -146,7 +146,7 @@ docker compose up -d --build --wait
 ```
 
 PHP og Apache lytter på `127.0.0.1:8091`. MariaDB er bare tilgjengelig i
-Compose-nettverket. Det finnes ingen forside på `/`. Første kall er vanligvis
+Compose-nettverket. Forsiden på `/` lenker til GitHub. Første API-kall er vanligvis
 å opprette en knapp. Bruk `docker compose down` for å stoppe tjenesten og
 beholde dataene.
 

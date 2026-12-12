@@ -6,6 +6,32 @@ function escape(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function showHome(): never
+{
+    header('Content-Type: text/html; charset=utf-8');
+    ?>
+<!doctype html>
+<html lang="nb">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Event Hub</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main class="home">
+    <img src="/icon.svg" width="64" height="64" alt="">
+    <h1>Event Hub</h1>
+    <p>Registrer hendelser med en webhook eller et trykk på iPhone.</p>
+    <a href="https://github.com/sjefen6/event-hub">Se på GitHub <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</main>
+</body>
+</html>
+    <?php
+    exit;
+}
+
 function showPage(string $path, array $appearance, ?string $timestamp = null): never
 {
     $name = escape($appearance['name']);

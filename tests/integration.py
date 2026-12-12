@@ -52,6 +52,15 @@ other = "/api/" + str(uuid.uuid4())
 endpoints = api + "/endpoints"
 coffee = {"name": "Kaffe", "emoji": "☕", "background_color": "#fec78b"}
 
+home = request("/")
+assert "<h1>Event Hub</h1>" in home
+assert 'href="https://github.com/sjefen6/event-hub"' in home
+assert "/hook/" not in home and "/api/" not in home
+request("/", "HEAD")
+request("/", "POST", status=405)
+request("/unknown", status=404)
+print("OK: public homepage and GitHub link")
+
 for private in ["config.php", "install.php", "database/schema.sql", "assets/twemoji.zip"]:
     request("/" + private, status=404)
 print("OK: installer, settings and source assets outside document root")
