@@ -10,7 +10,7 @@ header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex, nofollow');
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'");
 
 function jsonResponse(mixed $value, int $status = 200, string $type = 'application/json'): never
 {
@@ -97,6 +97,9 @@ function webhook(string $hook, bool $app, ?string $page): never
         exit;
     }
     $appearance = $store->appearance($hook);
+    if ($page === 'info') {
+        jsonResponse(['name' => $appearance['name'], 'emoji' => $appearance['emoji']]);
+    }
     if ($page === 'manifest.webmanifest') {
         jsonResponse([
             'name' => $appearance['name'],
@@ -125,13 +128,22 @@ try {
         allow('GET', 'HEAD');
         showHome();
     }
+    if (preg_match('~^/tag(?:/([^/]+)(/edit)?)?/?$~D', $path, $match)) {
+        allow('GET', 'HEAD');
+        $tag = rawurldecode($match[1] ?? '');
+        if (!validUuid($tag)) {
+            http_response_code(400);
+            showPageError('Ugyldig');
+        }
+        showHome(strtolower($tag), isset($match[2]));
+    }
     if (preg_match('~^/api/([^/]+)/(endpoints|events)(?:/([^/]+))?$~D', $path, $match)) {
         api($match[1], $match[2], $match[3] ?? null);
     }
     if (preg_match('~^/hook/([^/]+)$~D', $path, $match)) {
         webhook($match[1], false, null);
     }
-    if (preg_match('~^/app/([^/]+)(?:/(add|done|manifest\.webmanifest|icon\.png))?$~D', $path, $match)) {
+    if (preg_match('~^/app/([^/]+)(?:/(add|done|info|manifest\.webmanifest|icon\.png))?$~D', $path, $match)) {
         webhook($match[1], true, $match[2] ?? null);
     }
     throw new HttpError(404, 'Ikke funnet.');
@@ -146,7 +158,7 @@ try {
     }
     if (str_starts_with($path, '/app/')) {
         http_response_code($status);
-        showPageError($status === 404 ? 'Fant ikke knappen. Den kan ha blitt slettet.' : $message);
+        showPageError('Noe gikk galt', $status === 404 ? 'Fant ikke knappen. Den kan ha blitt slettet.' : $message);
     }
     jsonResponse(['error' => $message], $status);
 }

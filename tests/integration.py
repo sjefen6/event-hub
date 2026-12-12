@@ -56,10 +56,33 @@ home = request("/")
 assert "<h1>Event Hub</h1>" in home
 assert 'href="https://github.com/sjefen6/event-hub"' in home
 assert "/hook/" not in home and "/api/" not in home
+assert "Mine NFC-brikker" in home and 'src="/tags.js"' in home
 request("/", "HEAD")
 request("/", "POST", status=405)
 request("/unknown", status=404)
 print("OK: public homepage and GitHub link")
+
+tag_id = str(uuid.uuid4())
+tag_path = "/tag/" + tag_id
+tag = request(tag_path + "?url=https://example.org")
+nfc_guide = 'href="https://github.com/sjefen6/event-hub/blob/main/nfc/README.md"'
+assert nfc_guide in tag
+assert f'data-tag="{tag_id}"' in tag and "example.org" not in tag
+assert 'data-edit' not in tag
+assert 'data-edit' in request(tag_path + "/edit")
+assert f'data-tag="{tag_id}"' in request("/tag/" + tag_id.upper() + "/")
+request(tag_path, "HEAD")
+request(tag_path, "POST", status=405)
+for invalid in ["", "1", "kaffemaskin", "%3Cscript%3E", str(uuid.UUID(int=0)), str(uuid.uuid1()),
+                tag_id.replace("-", ""), tag_id[:19] + "7" + tag_id[20:]]:
+    message = request("/tag/" + invalid, status=400)
+    assert "<h1>Ugyldig</h1>" in message and "<p>" not in message and "tags.js" not in message
+request("/tag/1/edit", status=400)
+request("/tag/a/b", status=404)
+assert "localStorage" in request("/tag-tools.js")
+request("/tags.js")
+request("/tags.css")
+print("OK: NFC setup route, tag IDs, HTTP methods and local assets")
 
 for private in ["config.php", "install.php", "database/schema.sql", "assets/twemoji.zip"]:
     request("/" + private, status=404)
@@ -102,6 +125,12 @@ print("OK: owner isolation, separate webhook key and HTTP methods")
 
 html = request(setup)
 assert "Legg til" in html and owner not in html
+assert 'data-app="' + app + '"' in html and 'shortcuts://' not in html
+assert 'id="android"' in html and 'id="link-tag"' in html
+assert nfc_guide in html
+request("/setup.css")
+request("/setup.js")
+assert request(app + "/info") == {"name": first["name"], "emoji": first["emoji"]}
 manifest = request(app + "/manifest.webmanifest")
 assert manifest["start_url"] == app and manifest["display"] == "browser"
 png = request(manifest["icons"][0]["src"])
