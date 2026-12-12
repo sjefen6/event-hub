@@ -10,15 +10,20 @@ require __DIR__ . '/src/config.php';
 require __DIR__ . '/src/input.php';
 require __DIR__ . '/src/provision.php';
 
-if ($argc > 2 || ($argc === 2 && $argv[1] !== '--cron')) {
-    fwrite(STDERR, "Bruk php install.php [--cron]\n");
+$mode = $argv[1] ?? '';
+if ($argc > 2 || !in_array($mode, ['', '--cron', '--auto'], true)) {
+    fwrite(STDERR, "Bruk php install.php [--cron|--auto]\n");
     exit(1);
 }
-$cron = in_array('--cron', $argv, true);
 
-function checkScheduler(PDO $db, bool $cron): void
+function schedulerEnabled(PDO $db): bool
 {
-    if (!$cron && $db->query('SELECT @@event_scheduler')->fetchColumn() !== 'ON') {
+    return $db->query('SELECT @@event_scheduler')->fetchColumn() === 'ON';
+}
+
+function checkScheduler(PDO $db, string $mode): void
+{
+    if ($mode === '' && !schedulerEnabled($db)) {
         throw new RuntimeException('MariaDBs jobbplanlegger er slått av. Aktiver den eller bruk --cron.');
     }
 }
@@ -32,15 +37,15 @@ try {
     iconPng('☕', '#FEC78B');
     if (file_exists(__DIR__ . '/config.php') || getenv('DB_USER') !== false) {
         $db = connectDatabase();
-        checkScheduler($db, $cron);
+        checkScheduler($db, $mode);
     } else {
-        $db = provisionDatabase($cron);
+        $db = provisionDatabase($mode);
     }
 
     $db->exec(file_get_contents(__DIR__ . '/database/schema.sql'));
     echo "Tabellene i " . config()['db_name'] . " er klare.\n";
 
-    if ($cron) {
+    if ($mode === '--cron' || ($mode === '--auto' && !schedulerEnabled($db))) {
         echo "Sett opp cron for å kjøre php " . __DIR__ . "/cleanup.php hvert minutt.\n";
         exit(0);
     }

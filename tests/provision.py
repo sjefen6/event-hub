@@ -17,7 +17,7 @@ def web(*command, stdin="", expected=0):
 
 
 def install(name, expected=0):
-    return web("env", "-u", "DB_USER", "php", "/tmp/app/install.php",
+    return web("env", "-u", "DB_USER", "php", "/tmp/app/install.php", "--auto",
                stdin=f"https://test.local\n\n{name}\nroot\n{password}\n", expected=expected)
 
 

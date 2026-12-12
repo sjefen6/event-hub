@@ -74,11 +74,20 @@ sertifikatnavnet med egne verdier.
 ```sh
 cd ~/vps-stack
 git clone https://github.com/sjefen6/event-hub.git www/event-hub
-docker compose exec --user www-data apache-php php /var/www/event-hub/install.php
+./www/event-hub/install-vps-stack.sh events.example.no
 ```
 
-Bruk `db` som databasevert. Kjør som `www-data` slik at PHP kan lese
-konfigurasjonen etterpå. Legg følgende i
+Oppgi domenet uten `https://`. [Installasjonsskriptet](install-vps-stack.sh)
+kjører PHP som `www-data` i den eksisterende `apache-php`-containeren. Ved
+første installasjon leser det `secrets/db-root-password.txt` på verten og
+sender svarene til veiviseren via standard inn. Det oppretter databasen og
+brukeren `event_hub` på `db`. Bare appens innlogging lagres i `config.php`.
+
+Skriptet bruker `--auto` for å opprette en slettejobb i MariaDB når
+jobbplanleggeren er aktiv. Ellers får du beskjed om å sette opp cron som
+vist nedenfor. Det endrer ingen globale innstillinger eller Apache-filer.
+
+Legg følgende i
 `~/vps-stack/conf/apache/sites-enabled/event-hub.conf` med de vanlige
 [Apache-makroene](https://github.com/sjefen6/vps-stack/blob/master/conf/apache/httpd.conf).
 
@@ -104,8 +113,9 @@ cd ~/vps-stack
 ./reload.sh
 ```
 
-Hvis du velger `--cron`, kan vertsbrukerens crontab kjøre følgende linje.
-Tilpass stien til Docker ved behov.
+Hvis skriptet ber deg sette opp cron, legg denne linjen i vertsbrukerens
+crontab. Det samme gjelder hvis du valgte `--cron` etter domenet for å
+bruke cron uansett. Tilpass stien til Docker ved behov.
 
 ```cron
 * * * * * /usr/bin/docker exec --user www-data vps-apache-php php /var/www/event-hub/cleanup.php
@@ -116,10 +126,12 @@ Ved oppdatering kan du bruke de samme kommandoene hver gang.
 ```sh
 cd ~/vps-stack
 git -C www/event-hub pull --ff-only
-docker compose exec -T --user www-data apache-php php /var/www/event-hub/install.php
+./www/event-hub/install-vps-stack.sh
 ```
 
-Bruk også `--cron` ved oppdatering dersom du valgte det ved installasjon.
+Når `config.php` finnes, brukes lagret domene og appbruker. Skriptet leser
+da ikke root-passordet. Bruk også `--cron` ved oppdatering hvis du valgte
+det eksplisitt ved installasjon.
 
 Ved gjenoppretting fra en databasedump uten MariaDB-jobber må du kjøre
 `install.php` på nytt dersom du bruker MariaDB til opprydding.

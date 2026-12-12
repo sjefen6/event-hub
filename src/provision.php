@@ -58,7 +58,7 @@ function saveConfig(array $settings): void
     }
 }
 
-function provisionDatabase(bool $cron): PDO
+function provisionDatabase(string $mode): PDO
 {
     echo "Ny installasjon av Event Hub\n";
     $url = prompt('Offentlig adresse, f.eks. https://events.example.no');
@@ -76,7 +76,7 @@ function provisionDatabase(bool $cron): PDO
     ]);
 
     $admin = adminConnection($host);
-    checkScheduler($admin, $cron);
+    checkScheduler($admin, $mode);
     $admin->exec("CREATE DATABASE IF NOT EXISTS `$name` CHARACTER SET utf8mb4");
     $admin->exec("USE `$name`");
     if ($admin->query('SHOW TABLES')->fetchColumn() !== false) {
