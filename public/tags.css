@@ -1,0 +1,90 @@
+.tags {
+    width: min(100%, 25rem);
+    min-width: 0;
+    --purple: #7026b6;
+    --line: #dce3e9;
+}
+.tags [hidden] { display: none !important; }
+.tags h1 { margin-bottom: .5rem; }
+#pair h1, #saved h1 { font-size: clamp(1.45rem, 7vw, 1.85rem); }
+#tag-guide { font-size: .9rem; }
+#tag-guide + form { margin-top: .5rem; }
+.tags > h1 { font-size: 2.25rem; }
+.tags p { text-wrap: balance; }
+.tags a, .tags button {
+    font: inherit;
+    font-weight: 600;
+    color: var(--purple);
+    background: none;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    min-height: 44px;
+    padding: 0;
+    text-decoration: none;
+    cursor: pointer;
+}
+.tags :is(a, button):hover { text-decoration: underline; text-underline-offset: .2em; }
+.tags :focus-visible { outline: 3px solid #a668de; outline-offset: 3px; }
+.tags .brand { gap: .55rem; color: inherit; }
+.signal {
+    display: grid;
+    place-items: center;
+    margin: 1.6rem auto 1.2rem;
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    background: #efe5fb;
+    color: var(--purple);
+}
+.signal svg { width: 46px; stroke-width: 2.8; }
+.tags form, #manual { text-align: left; margin: 1.6rem 0 .75rem; }
+.tags label { display: block; margin: 1rem 0 .35rem; font-size: .93rem; font-weight: 600; }
+.tags label span { color: #516576; font-weight: 400; }
+.tags input, .tags textarea {
+    width: 100%;
+    font: inherit;
+    box-sizing: border-box;
+    color: inherit;
+    background: white;
+    border: 1px solid #b9c6d1;
+    padding: .7rem .9rem;
+    border-radius: .7rem;
+}
+.tags .primary {
+    display: flex;
+    color: white;
+    box-sizing: border-box;
+    background: var(--purple);
+    width: 100%;
+    min-height: 50px;
+    border-radius: .75rem;
+    margin: 1.4rem 0 .6rem;
+}
+.tags .primary:hover { background: #581a91; text-decoration: none; }
+.tags .hint, #empty, #address, .tags .github, #manager small, #notice, #error { font-size: .9rem; }
+.tags .github, #address { color: #516576; }
+.tags #address { margin-top: .5rem; }
+.tags section { margin: 2rem auto 1.4rem; }
+.tags .heading, #manager li, .tags .actions { display: flex; align-items: center; gap: 1rem; }
+.tags .heading, .tags .actions { justify-content: space-between; }
+.tags .heading { border-bottom: 1px solid var(--line); }
+.tags h2 { font-size: 1.15rem; margin: 0; }
+.tags section button, .tags section a { font-size: .92rem; }
+.tags ul { list-style: none; margin: 0; padding: 0; }
+#manager li { padding: .65rem 0; margin: 0; border-bottom: 1px solid var(--line); gap: .65rem; }
+#manager li .edit { display: block; flex: 1; min-width: 0; font-size: 1rem; color: inherit; }
+#manager small { color: #516576; font-weight: 400; }
+.tags .unlinked { color: var(--purple); font-weight: 550; }
+#manager li strong, #manager li small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tags .address, .tags .delete { min-width: 44px; }
+.tags .address svg { width: 1.4rem; }
+@media (max-width: 400px) {
+    .tags .heading { gap: .4rem; flex-wrap: wrap; }
+}
+#empty { margin: 1rem 0 .4rem; }
+#notice { color: #116746; }
+#error, .tags .delete { color: #ac2d43; }
+#notice:empty, #error:empty { margin: 0; }

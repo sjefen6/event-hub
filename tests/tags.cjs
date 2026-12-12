@@ -1,0 +1,188 @@
+// Run with Playwright and its browsers installed, against the local dev server.
+const assert = require('node:assert/strict');
+const {randomUUID} = require('node:crypto');
+const {chromium, webkit} = require('playwright');
+
+const base = process.argv[2] || 'http://127.0.0.1:8091';
+const id = randomUUID();
+const tag = base + '/tag/' + id;
+const target = 'https://example.org/kaffe?test=1#fragment';
+
+async function exercise(engine) {
+    const browser = await engine.launch();
+    try {
+        const page = await browser.newPage({viewport: {width: 360, height: 760}});
+        page.setDefaultTimeout(4500);
+        const errors = [];
+        page.on('pageerror', err => errors.push(err.message));
+        page.on('dialog', dialog => dialog.accept());
+        // Simulate a phone without access to the system clipboard.
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', {value: undefined});
+            document.execCommand = () => false;
+        });
+        let requests = 0;
+        await page.route('https://example.org/**', route => {
+            requests++;
+            return route.fulfill({contentType: 'text/html', body: 'OK'});
+        });
+        await page.goto(base);
+        await page.click('.heading a');
+        await page.waitForSelector('#pair');
+        assert(await page.isVisible('#tag-guide'));
+        const guide = await page.getAttribute('#tag-guide', 'href');
+        assert.match(new URL(page.url()).pathname, /^\/tag\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+        await page.goto(tag + '?url=https://example.org/');
+        await page.waitForSelector('#pair');
+        for (const bad of ['javascript:void(0)', 'ftp://example.org', 'mailto:test@example.org', '/sti',
+            tag, tag + '/?again', base + '/tag/' + id.toUpperCase()]) {
+            await page.fill('#target', bad);
+            await page.click('#connect button');
+            await page.waitForSelector('#error:not(:empty)');
+        }
+        await page.fill('#target', 'example.org/kaffe?test=1#fragment');
+        await page.fill('#name', 'Kaffe ☕');
+        await page.click('#connect button');
+        await page.waitForSelector('#saved');
+        assert.equal(requests, 0);
+        await page.click('#address');
+        const copied = new URL(await page.inputValue('#copyText'));
+        assert.equal(copied.origin + copied.pathname, tag);
+        assert.deepEqual([...copied.searchParams], [['name', 'Kaffe ☕']]);
+        await page.click('#close');
+        await page.click('#try');
+        await page.waitForURL(target);
+        assert.equal(requests, 1);
+        await page.goto(tag);
+        await page.waitForURL(target);
+        assert.equal(requests, 2);
+
+        const other = await browser.newPage();
+        await other.goto(tag);
+        assert(await other.isVisible('#pair'));
+        await other.close();
+
+        await page.goto(base);
+        assert.equal(await page.textContent('#list strong'), 'Kaffe ☕');
+        assert(!(await page.innerText('body')).includes('/kaffe?'));
+        await page.click('#export');
+        const backup = await page.inputValue('#copyText');
+        assert.equal(JSON.parse(backup)[id].url, target);
+        await page.click('#close');
+        await page.click('.delete');
+        assert(await page.isVisible('#empty'));
+        await page.goto(tag);
+        assert(await page.isVisible('#pair'));
+
+        await page.goto(base);
+        await page.click('#import');
+        const invalid = {...JSON.parse(backup), [randomUUID()]: {name: 'Bad', url: 'data:text/plain,bad'}};
+        await page.fill('#backup', JSON.stringify(invalid));
+        await page.click('#restore button');
+        assert(await page.isVisible('#error'));
+        assert(await page.isVisible('#empty'));
+        const old = {'1': {name: 'Gammel', url: target}};
+        await page.fill('#backup', JSON.stringify({...JSON.parse(backup), ...old}));
+        await page.click('#restore button');
+        assert.equal(await page.textContent('#error'), 'Ugyldig');
+        assert(await page.isVisible('#empty'));
+        await page.fill('#backup', backup);
+        await page.click('#restore button');
+        await page.waitForSelector('#list li');
+        for (const width of [320, 375, 728]) {
+            await page.setViewportSize({width, height: 760});
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
+        await page.goto(base + '/tag/' + id.toUpperCase());
+        await page.waitForURL(target);
+        assert.equal(requests, 3);
+
+        await page.goto(base);
+        await page.evaluate(data => localStorage.setItem('event-hub.tags.v1', data),
+            JSON.stringify({...JSON.parse(backup), ...old}));
+        const response = await page.goto(base + '/tag/1?name=Rød');
+        assert.equal(response.status(), 400);
+        assert.equal(await page.textContent('h1'), 'Ugyldig');
+        await page.click('a[href="/"]');
+        await page.waitForSelector('#manager');
+        assert.equal(await page.locator('#list li').count(), 2);
+        assert.equal(await page.textContent('#list li:has-text("Gammel") small'), 'Ugyldig');
+        await page.click('#export');
+        assert.equal(await page.inputValue('#copyText'), backup);
+        await page.click('#close');
+        await page.click('#list li:has-text("Gammel") .delete');
+        assert.equal(await page.locator('#list li').count(), 1);
+
+        // Four tags can be named first and linked independently later.
+        const colors = ['Rød', 'Gul', 'Blå', 'Grønn'];
+        const ids = colors.map(() => randomUUID());
+        for (const [i, color] of colors.entries()) {
+            await page.goto(base + '/tag/' + ids[i] + '?name=' + encodeURIComponent(color));
+            assert.equal(await page.inputValue('#name'), color);
+            assert.equal(await page.inputValue('#target'), '');
+            await page.click('#connect button');
+            await page.waitForURL(base + '/');
+        }
+        assert.equal(await page.locator('#list .unlinked').count(), 4);
+        assert.deepEqual(await page.locator('#list strong').allTextContents(), ['Kaffe ☕', ...colors]);
+        await page.click('#export');
+        const all = await page.inputValue('#copyText');
+        assert.deepEqual(JSON.parse(all)[ids[0]], {name: 'Rød', url: ''});
+        await page.click('#close');
+        await page.click('#list li:has-text("Rød") .delete');
+        await page.click('#import');
+        await page.fill('#backup', all);
+        await page.click('#restore button');
+        await page.waitForSelector('#list li:has-text("Rød")');
+        const red = base + '/tag/' + ids[0];
+        await page.goto(red + '?name=Overstyr&url=https://example.org/');
+        assert.equal(await page.inputValue('#name'), 'Rød');
+        assert.equal(await page.inputValue('#target'), '');
+        await page.goto(base);
+        await page.click('#list li:has-text("Rød") .edit');
+        await page.fill('#name', 'Rød kopp');
+        await page.fill('#target', target);
+        await page.click('#connect button');
+        await page.waitForSelector('#saved');
+        assert.equal(requests, 3);
+        await page.goto(red + '?name=Rød');
+        await page.waitForURL(target);
+        assert.equal(requests, 4);
+        await page.goto(base);
+        assert.equal(await page.locator('#list .unlinked').count(), 3);
+        await page.click('#list li:has-text("Rød kopp") .edit');
+        await page.waitForSelector('#pair');
+        assert(await page.isVisible('#tag-guide'));
+        assert.equal(await page.getAttribute('#tag-guide', 'href'), guide);
+        assert.equal(await page.inputValue('#target'), target);
+        await page.fill('#target', '');
+        await page.click('#connect button');
+        await page.waitForURL(base + '/');
+        await page.goto(red + '?name=Rød');
+        assert.equal(await page.inputValue('#name'), 'Rød kopp');
+        assert.equal(await page.inputValue('#target'), '');
+        assert.equal(requests, 4);
+        for (const [input, expected] of [
+            [' vg.no ', 'https://vg.no/'],
+            ['//example.org/test', 'https://example.org/test'],
+            ['example.org:8443/test', 'https://example.org:8443/test'],
+            ['192.168.1.147:8091/', 'https://192.168.1.147:8091/'],
+            ['http://localhost:8091/test', 'http://localhost:8091/test'],
+        ]) {
+            await page.fill('#target', input);
+            await page.click('#connect button');
+            await page.waitForSelector('#saved');
+            await page.goto(red + '/edit');
+            await page.waitForSelector('#pair');
+            assert.equal(await page.inputValue('#target'), expected);
+        }
+        assert.deepEqual(errors, []);
+        console.log(engine.name(), 'OK');
+    } finally {
+        await browser.close();
+    }
+}
+
+(async () => {
+    for (const engine of [chromium, webkit]) await exercise(engine);
+})();

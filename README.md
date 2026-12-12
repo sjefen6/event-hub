@@ -3,8 +3,8 @@
 # Event Hub
 
 Event Hub lagrer ett tidsstempel per webhook-kall. En knapp kan brukes fra et
-skript eller legges på Hjem-skjermen på iPhone. Administrasjon og historikk er
-kun tilgjengelig via API-et.
+skript, legges på Hjem-skjermen eller kobles til en NFC-brikke.
+Du administrerer knapper og henter historikk via API-et.
 
 ## Installasjon på webhotell
 
@@ -156,10 +156,18 @@ beholde dataene.
 | `PORT` | Lokal port, standard `8091`. |
 | `BASE_URL` | Adressen som brukes i lenkene API-et returnerer. Standard er `http://localhost:<PORT>`. |
 
-For bruk på iPhone må telefonen nå serveren. Sett for eksempel
-`BASE_URL=https://hub.example.org`, legg en HTTPS-proxy foran den lokale
-porten på verten og kjør `docker compose up -d`. Videresend forespørsler fra
-roten av domenet uten å mellomlagre svar.
+For å teste på mobil må telefonen nå serveren på lokalnettet. Lag en
+`compose.override.yaml` med maskinens LAN-adresse og kjør
+`docker compose up -d` på nytt. Filen er utelatt fra Git.
+
+```yaml
+services:
+  web:
+    ports:
+      - "192.168.1.10:${PORT:-8091}:80"
+    environment:
+      BASE_URL: ${BASE_URL:-http://192.168.1.10:${PORT:-8091}}
+```
 
 ## Opprett en knapp
 
@@ -210,16 +218,62 @@ kall gir et svar som dette.
 {"ok":true,"timestamp":"2026-12-12T12:44:58.321Z"}
 ```
 
-Åpne `install_url` i Safari for å legge knappen på iPhone. Velg **Del**,
-**Legg til på Hjem-skjerm**, slå av **Åpne som nettapp** hvis valget vises,
-og trykk **Legg til**. Oppsettet viser ikonet uten å registrere en hendelse.
+Åpne `install_url` på telefonen. Velg **Hjem-skjerm** for å legge til et ikon
+fra Safari på iPhone eller Chrome på Android. Du kan bytte operativsystem i menyen
+øverst. Oppsettet registrerer ingen hendelse.
 
-For at Safari skal lagre riktig bokmerke, bytter oppsettssiden adressen til
-knappens startadresse. Hvis du laster siden på nytt etter adressebyttet, teller
-det som et trykk. Når du åpner ikonet, registreres hendelsen og Safari sendes
-videre til en kvittering med lokal tid. Kvitteringen kan lastes på nytt uten
-å registrere noe. Legg til ikonet på nytt hvis iOS viser et gammelt navn eller
-ikon etter en endring.
+Under **Hjem-skjerm** bytter siden adresse til knappens startadresse slik at
+nettleseren lagrer riktig bokmerke. En oppdatering av siden etter adressebyttet
+teller som et trykk. Når du åpner ikonet, registreres én hendelse og nettleseren
+viser en kvittering med lokal tid. Du kan laste kvitteringen på nytt uten å
+registrere en ny hendelse.
+
+## NFC-brikker
+
+Åpne `install_url` og velg **NFC-brikke** på iPhone eller Android.
+
+- **Lagret brikke** viser brikkene i denne nettleseren. ✅ betyr at brikken er
+  ledig. 🔗 betyr at den allerede er koblet til denne hendelsen. ⚠️ betyr at
+  brikken har en annen kobling som du kan erstatte. Brikker som er koblet til
+  en hendelse i Event Hub, viser emoji og navn på hendelsen.
+- Under **Ny brikke** velger du **Kopier registreringslenke**. Skann Event
+  Hub-brikken du ønsker å bruke, lim inn lenken på telefonen og lagre.
+
+Registreringslenken er hemmelig og lagres i nettleseren. Neste gang du åpner
+brikkelenken, registreres hendelsen og du får en kvittering.
+
+På Android åpnes lenken direkte når telefonen er låst opp. iPhone viser et
+varsel som du trykker på for å åpne lenken.
+
+### Klargjør en tom brikke
+
+Følg [veiledningen for å lage en Event Hub-brikke](nfc/README.md).
+Hver brikke trenger sin egen UUIDv4. Parameteren `name` gir et navneforslag
+ved første skanning. En offentlig lenke for «Rød» kan se slik ut:
+
+`https://events.example.no/tag/28283490-6103-4b33-b4e7-fb188d82b61e?name=R%C3%B8d`
+
+Måladressen er ikke med i brikkelenken.
+
+1. Skann brikken. Velg **Lagre brikke** med eller uten måladresse.
+2. Under **Mine NFC-brikker** på forsiden kan du trykke på brikken for å
+   endre navn, legge til en lenke eller fjerne lenken ved å tømme feltet.
+3. Neste skanning åpner måladressen hvis du har lagt inn en. Ellers åpnes
+   redigering. En skanning overskriver aldri navnet du har lagret.
+
+Lagring og redigering registrerer ingen hendelse. Du kan også åpne
+`/tag/{uuid}/edit` direkte for å endre en brikke uten å åpne måladressen.
+
+Du kan også bruke andre HTTP- og HTTPS-adresser.
+Skriver du en adresse uten protokoll, legger Event Hub til `https://`.
+Åpning av brikkelenken har samme effekt som å skanne brikken.
+
+Koblingen lagres i nettleserens `localStorage` på den aktuelle adressen
+(protokoll, vert og port). Flere personer kan bruke samme brikke med hver sin
+måladresse. På forsiden kan du slette enkeltkoblinger eller bruke
+**Kopier koblinger** og **Importer** for å flytte dem mellom nettlesere.
+Kopien inneholder hele måladressene, inkludert eventuelle hemmelige nøkler.
+Sletting av nettstedsdata fjerner koblingene.
 
 ## API
 
@@ -336,3 +390,7 @@ Kjør integrasjonstestene med Docker Compose, OpenSSL og Python 3 på verten.
 Testene oppretter et eget Compose-prosjekt på en ledig port og fjerner det
 etterpå. De dekker blant annet tilgang, validering, iPhone-rutene, samtidige
 webhooks, filtrering, paginering, utløp og sletting.
+
+Med Node.js, Playwright, Chromium og WebKit installert kan du også kjøre
+`BROWSER_TESTS=1 ./tests/run.sh`. Dette tester mobiloppsett, brikkekoblinger
+og kvitteringer med egne nettleserprofiler og den midlertidige databasen.

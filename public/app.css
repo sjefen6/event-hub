@@ -52,18 +52,3 @@ svg {
 p { margin: .25rem 0; }
 .success { color: #116746; margin-top: 2rem; font-weight: 650; }
 time { font-size: 2.6rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
-
-.home h1 { font-size: 2.25rem; margin-bottom: .5rem; }
-.home p { text-wrap: balance; }
-.home a {
-    display: inline-flex;
-    align-items: center;
-    gap: .3rem;
-    min-height: 44px;
-    margin-top: 1rem;
-    color: #7026b6;
-    font-weight: 600;
-    text-underline-offset: .22em;
-}
-.home a:hover { color: #49177a; }
-.home a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }

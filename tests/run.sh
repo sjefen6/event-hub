@@ -12,3 +12,8 @@ docker compose up --build --wait
 python3 tests/integration.py "$(docker compose port web 80)"
 python3 tests/provision.py
 printf '\n' | docker compose exec -T web php /var/www/install.php
+if [ "${BROWSER_TESTS:-0}" = 1 ]; then
+    base="http://$(docker compose port web 80)"
+    node tests/setup.cjs "$base"
+    node tests/tags.cjs "$base"
+fi
