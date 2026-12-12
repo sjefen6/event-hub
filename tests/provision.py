@@ -18,10 +18,15 @@ def web(*command, stdin="", expected=0):
 
 def install(name, expected=0):
     return web("env", "-u", "DB_USER", "php", "/tmp/app/install.php",
-               stdin=f"https://test.local\n\n{name}\nroot\n{password}\n", expected=expected)
+               stdin=f"\nhttps://test.local\n\n{name}\nroot\n{password}\n", expected=expected)
 
 
 web("sh", "-ec", "mkdir /tmp/app; cd /var/www; cp -r install.php src assets database /tmp/app/")
+cli = ("env", "-u", "DB_USER", "php", "/tmp/app/install.php")
+plan = web(*cli, "--dry-run")
+assert "appbruker" in plan and "config.php" in plan and "Trykk Enter" not in plan
+assert "Avbrutt" in web(*cli, expected=1)
+assert "Avbrutt" in web(*cli, stdin="stopp\n", expected=1)
 install("event_hub", expected=1)  # The standard test installation already contains tables.
 web("test", "!", "-e", "/tmp/app/config.php")
 install("my_hub")
@@ -46,7 +51,15 @@ web("php", "-r", """
     }
 """, stdin=password + "\n")
 digest = web("sha256sum", "/tmp/app/config.php")
-web("env", "-u", "DB_USER", "php", "/tmp/app/install.php")
+assert "eksisterende konfigurasjon" in web(*cli, "--dry-run")
+assert "Avbrutt" in web(*cli, expected=1)
+web("php", "-r", """
+    require '/tmp/app/src/config.php';
+    if (!connectDatabase()->query('SHOW EVENTS')->fetchColumn()) {
+        throw new RuntimeException('Preview or cancellation unexpectedly changed the database');
+    }
+""")
+web(*cli, "--yes")
 web("php", "-r", """
     require '/tmp/app/src/config.php';
     if (connectDatabase()->query('SHOW EVENTS')->fetchColumn()) {

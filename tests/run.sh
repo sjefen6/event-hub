@@ -11,4 +11,4 @@ trap 'docker compose down --volumes --rmi local' EXIT
 docker compose up --build --wait
 python3 tests/integration.py "$(docker compose port web 80)"
 python3 tests/provision.py
-docker compose exec -T web php /var/www/install.php
+printf '\n' | docker compose exec -T web php /var/www/install.php

@@ -22,6 +22,11 @@ Kjør installasjonen fra prosjektroten som brukeren som kjører PHP.
 php install.php
 ```
 
+Skriptet viser hva det vil gjøre før det leser innloggingen eller gjør
+endringer. Trykk **Enter** for å fortsette eller **Ctrl+C** for å avbryte.
+Med `php install.php --dry-run` får du bare forklaringen. Ved automatisering
+kan `--yes` hoppe over bekreftelsen. Det erstatter ikke innloggingen.
+
 ### Første installasjon
 
 Når det ikke finnes en `config.php` eller databaseinnstillinger fra Docker,
@@ -47,7 +52,7 @@ innstillinger i `config.php` med filmodus `0600`. Installasjonsbrukerens
 innlogging lagres ikke. Appbrukeren oppretter tabellene.
 
 Behold `config.php` ved oppdatering. Kjør `php install.php` igjen for å
-bruke den lagrede appbrukeren uten nye spørsmål. Skriptet oppretter manglende
+bruke den lagrede appbrukeren uten å oppgi passord på nytt. Skriptet oppretter manglende
 tabeller uten å tømme eksisterende tabeller.
 
 ### Webhotell med ferdig opprettet database
@@ -74,7 +79,12 @@ git clone https://github.com/sjefen6/event-hub.git www/event-hub
 ./www/event-hub/install-vps-stack.sh events.example.no
 ```
 
-Oppgi domenet uten `https://`. [Installasjonsskriptet](install-vps-stack.sh)
+Oppgi domenet uten `https://`. Skriptet viser planen og venter på **Enter**
+før det leser passordfilen. Du bekrefter bare én gang. **Ctrl+C** avbryter.
+For å se planen uten å starte installasjonen, kjør
+`./www/event-hub/install-vps-stack.sh --dry-run events.example.no`.
+
+[Installasjonsskriptet](install-vps-stack.sh)
 kjører PHP som `www-data` i den eksisterende `apache-php`-containeren. Ved
 første installasjon leser det `secrets/db-root-password.txt` på verten og
 sender svarene til veiviseren via standard inn. Det oppretter databasen og
@@ -115,7 +125,10 @@ git -C www/event-hub pull --ff-only
 ```
 
 Når `config.php` finnes, brukes lagret domene og appbruker. Skriptet leser
-da ikke root-passordet. Ved oppgradering fra tidligere versjoner fjerner
+da ikke root-passordet. For automatiserte oppgraderinger kan du bruke
+`./www/event-hub/install-vps-stack.sh --yes` for å fortsette uten tastetrykk.
+
+Ved oppgradering fra tidligere versjoner fjerner
 installasjonsskriptet den gamle MariaDB-jobben `purge_expired_events` hvis
 den finnes og er synlig for appbrukeren. Fjern en eventuell tidligere
 cron-oppføring for `cleanup.php`.

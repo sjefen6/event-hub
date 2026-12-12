@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 function prompt(string $label, string $default = '', bool $secret = false): string
 {
-    fwrite(STDOUT, $label . ($default === '' ? '' : " [$default]") . ': ');
+    if (stream_isatty(STDIN)) {
+        fwrite(STDOUT, $label . ($default === '' ? '' : " [$default]") . ': ');
+    }
     $hide = $secret && stream_isatty(STDIN);
     if ($hide) {
         if (!is_callable('exec')) {
@@ -60,7 +62,6 @@ function saveConfig(array $settings): void
 
 function provisionDatabase(): PDO
 {
-    echo "Ny installasjon av Event Hub\n";
     $url = prompt('Offentlig adresse, f.eks. https://events.example.no');
     $host = prompt('MariaDB-vert', 'db');
     $name = prompt('Navn på ny database og appbruker', 'event_hub');
