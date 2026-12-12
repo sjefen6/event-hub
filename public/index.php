@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/../src/config.php';
 require __DIR__ . '/../src/input.php';
 require __DIR__ . '/../src/Store.php';
 require __DIR__ . '/../src/pages.php';
@@ -29,7 +30,7 @@ function allow(string ...$methods): void
 
 function describeEndpoint(array $row): array
 {
-    $base = rtrim(getenv('BASE_URL'), '/');
+    $base = config()['base_url'];
     $hook = $row['hook_guid'];
     return [
         'id' => $row['id'],

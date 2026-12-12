@@ -1,13 +1,13 @@
 SET time_zone = '+00:00';
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     guid_hash BINARY(32) NOT NULL UNIQUE,
     last_event_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB;
 
-CREATE TABLE endpoints (
+CREATE TABLE IF NOT EXISTS endpoints (
     id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
     hook_guid CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
@@ -20,7 +20,7 @@ CREATE TABLE endpoints (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE events (
+CREATE TABLE IF NOT EXISTS events (
     user_id BIGINT UNSIGNED NOT NULL,
     id BIGINT UNSIGNED NOT NULL,
     endpoint_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -32,7 +32,3 @@ CREATE TABLE events (
     KEY expiry (expires_at),
     FOREIGN KEY (user_id, endpoint_id) REFERENCES endpoints(user_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
-
-CREATE EVENT purge_expired_events
-    ON SCHEDULE EVERY 1 MINUTE
-    DO DELETE FROM events WHERE expires_at <= UTC_TIMESTAMP(3);

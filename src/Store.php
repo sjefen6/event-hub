@@ -7,17 +7,7 @@ final class Store
 
     public function __construct()
     {
-        $this->db = new PDO(
-            'mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_NAME') . ';charset=utf8mb4',
-            getenv('DB_USER'),
-            getenv('DB_PASSWORD'),
-            [
-                PDO::ATTR_EMULATE_PREPARES => false,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            ]
-        );
-        $this->db->exec("SET time_zone = '+00:00'");
+        $this->db = connectDatabase();
     }
 
     private function query(string $sql, array $params): PDOStatement

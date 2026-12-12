@@ -1,4 +1,7 @@
 *
 !public/
 !src/
-!docker/
+!assets/
+!database/
+!install.php
+!cleanup.php

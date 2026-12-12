@@ -1,0 +1,3 @@
+CREATE EVENT IF NOT EXISTS purge_expired_events
+    ON SCHEDULE EVERY 1 MINUTE
+    DO DELETE FROM events WHERE expires_at <= UTC_TIMESTAMP(3);

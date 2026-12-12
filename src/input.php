@@ -85,24 +85,31 @@ function endpointInput(bool $partial): array
 
 function iconPng(string $emoji, string $color): string
 {
-    $process = proc_open(
-        ['python3', __DIR__ . '/icon.py', $emoji, $color],
-        [1 => ['pipe', 'w']],
-        $pipes
-    );
-    if (!is_resource($process)) {
-        throw new RuntimeException('Icon renderer unavailable');
+    $archive = new ZipArchive();
+    if ($archive->open(dirname(__DIR__) . '/assets/twemoji.zip', ZipArchive::RDONLY) !== true) {
+        throw new RuntimeException('Kunne ikke åpne assets/twemoji.zip.');
     }
-    $png = stream_get_contents($pipes[1]);
-    fclose($pipes[1]);
-    $status = proc_close($process);
-    if ($status === 2) {
-        throw new HttpError(422, 'Emojien støttes ikke av ikonfonten.');
+    // Some keyboards include an optional emoji presentation selector.
+    $entry = str_replace("\u{FE0F}", '', $emoji) . '.png';
+    $png = $archive->getFromName($entry);
+    $archive->close();
+    if ($png === false) {
+        throw new HttpError(422, 'Emojien finnes ikke i ikonsettet.');
     }
-    if ($status !== 0 || !$png) {
-        throw new RuntimeException('Icon rendering failed');
+
+    $glyph = imagecreatefromstring($png);
+    $icon = imagecreatetruecolor(180, 180);
+    imagefill($icon, 0, 0, hexdec(substr($color, 1)));
+    imagecopyresampled($icon, $glyph, 30, 30, 0, 0, 120, 120, imagesx($glyph), imagesy($glyph));
+    ob_start();
+    try {
+        if (!imagepng($icon)) {
+            throw new RuntimeException('Kunne ikke lage PNG-ikon.');
+        }
+        return ob_get_contents();
+    } finally {
+        ob_end_clean();
     }
-    return $png;
 }
 
 function timestampFilter(mixed $value): string

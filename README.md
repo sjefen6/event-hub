@@ -6,9 +6,92 @@ Event Hub lagrer ett tidsstempel per webhook-kall. En knapp kan brukes fra et
 skript eller legges på Hjem-skjermen på iPhone. Administrasjon og historikk er
 kun tilgjengelig via API-et.
 
-## Start lokalt
+## Installasjon på webhotell
 
-Du trenger Docker med Compose og OpenSSL. Kjør fra prosjektmappen.
+Bruk Apache 2.4 med `mod_dir`, PHP 8.1 eller nyere med `pdo_mysql`, `gd`
+(PNG) og `zip`, samt en egen MariaDB-database. Sett domenets dokumentrot til
+`public/`. Apache må tillate `FallbackResource` i `public/.htaccess`
+(`AllowOverride Indexes` eller `All`). Applikasjonen kjører på roten av et
+domene eller underdomene.
+
+1. Klon repoet eller last opp `public/`, `src/`, `assets/`, `database/`,
+   `install.php`, `cleanup.php` og `config.example.php`. Ta med den skjulte
+   filen `public/.htaccess`.
+2. Opprett en tom database og en tilhørende bruker i kontrollpanelet.
+   Brukeren trenger `SELECT`, `INSERT`, `UPDATE` og `DELETE`, i tillegg til
+   `CREATE` for installasjonen og `EVENT` hvis MariaDB skal stå for opprydding.
+3. Kopier [config.example.php](config.example.php) til `config.php` i
+   prosjektroten. Fyll ut domenet med `https://` og databaseinnstillingene.
+   Filen ligger utenfor dokumentroten og ignoreres av Git.
+4. Kjør `php install.php` fra prosjektroten med PHP CLI. Skriptet sjekker
+   PHP-utvidelsene, tester ikongenerering og oppretter manglende tabeller og
+   slettejobben. Du kan kjøre det flere ganger uten å slette data.
+
+Hvis webhotellet mangler støtte for MariaDB-jobber, kjør
+`php install.php --cron` og legg inn en cron-jobb som kjører
+`php /full/sti/til/event-hub/cleanup.php` hvert minutt. Velg én av metodene.
+På et webhotell uten terminal kan du importere [schema.sql](database/schema.sql)
+i kontrollpanelet og bruke cron for opprydding.
+
+### Eksempel for vps-stack
+
+Bruk eksisterende Apache, PHP og MariaDB i
+[vps-stack](https://github.com/sjefen6/vps-stack). Eksemplet forutsetter at
+DNS og sertifikatet dekker `events.example.no`. Bytt ut domenet og
+sertifikatnavnet med egne verdier.
+
+```sh
+cd ~/vps-stack
+git clone https://github.com/sjefen6/event-hub.git www/event-hub
+cd www/event-hub
+cp config.example.php config.php
+```
+
+Fyll ut `config.php` med `db` som databasevert. Legg følgende i
+`~/vps-stack/conf/apache/sites-enabled/event-hub.conf` med de vanlige
+[Apache-makroene](https://github.com/sjefen6/vps-stack/blob/master/conf/apache/httpd.conf).
+
+```apache
+<VirtualHost *:80>
+    ServerName events.example.no
+    Use HttpsRewrite
+    Use VhostLogSplit events.example.no
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName events.example.no
+    Use StdDir /var/www/event-hub/public
+    Use SslCert example.no
+    Use VhostLogSplit events.example.no
+</VirtualHost>
+```
+
+Kjør installasjonen i den eksisterende PHP-containeren og last inn
+Apache-konfigurasjonen på nytt.
+
+```sh
+cd ~/vps-stack
+docker compose exec apache-php php /var/www/event-hub/install.php
+./reload.sh
+```
+
+Hvis du velger `--cron`, kan vertsbrukerens crontab kjøre følgende linje.
+Tilpass stien til Docker ved behov.
+
+```cron
+* * * * * /usr/bin/docker exec vps-apache-php php /var/www/event-hub/cleanup.php
+```
+
+Oppdater koden med `git -C ~/vps-stack/www/event-hub pull --ff-only`.
+Ved gjenoppretting fra en databasedump uten MariaDB-jobber må du kjøre
+`install.php` på nytt dersom du bruker MariaDB til opprydding.
+
+## Lokal utvikling med Docker
+
+Du trenger Docker med Compose og OpenSSL. Docker setter opp en egen database,
+importerer tabellene og aktiverer opprydding ved første oppstart med tomt
+datavolum. Utviklingsimaget leser miljøvariabler og inneholder ingen lokal
+`config.php`. Kjør fra prosjektmappen.
 
 ```sh
 test -e .env || (umask 077 && printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env)
@@ -29,11 +112,12 @@ beholde dataene.
 For bruk på iPhone må telefonen nå serveren. Sett for eksempel
 `BASE_URL=https://hub.example.org`, legg en HTTPS-proxy foran den lokale
 porten på verten og kjør `docker compose up -d`. Videresend forespørsler fra
-roten av domenet uten å mellomlagre svar. Unngå å logge URL-er i proxyen.
+roten av domenet uten å mellomlagre svar.
 
 ## Opprett en knapp
 
-Lag en tilfeldig bruker-GUID én gang og ta vare på den. Eksemplet bruker Bash
+Lag en tilfeldig bruker-GUID én gang og ta vare på den. Sett `hub` til
+domenet ditt eller bruk lokaladressen under. Eksemplet bruker Bash
 og Python 3 for å generere en UUID v4. Din egen klient kan gjøre det samme.
 
 ```sh
@@ -61,7 +145,7 @@ plassholdere i stedet for faktiske nøkler.
 ```
 
 - `name` har 1–80 tegn. Innledende og avsluttende mellomrom fjernes.
-- `emoji` må være én emoji som kan vises av den installerte ikonfonten.
+- `emoji` må være én emoji som kan vises av det medfølgende Twemoji-settet.
 - `background_color` er en heksadesimal RGB-farge med `#` og seks sifre.
 
 Serveren oppretter brukeren automatisk ved første vellykkede opprettelse.
@@ -164,23 +248,30 @@ i nummerserien, og slettede hendelser sendes ikke som egne varsler.
   visningsdata. Den gir ikke tilgang til historikken. Endepunktets ID alene
   gir ingen tilgang.
 - Hemmeligheter i adresser kan bli liggende i nettleserhistorikk, logger og
-  utklippstavler. Apache-oppsettet utelater URL-er i tilgangsloggen.
+  utklippstavler. Tjenesten følger serverens vanlige loggregler.
   Unngå å dele aktive webhook-lenker der en forhåndsvisning kan utløse GET.
 - Alle som kan nå tjenesten, kan opprette egne brukere med nye GUID-er.
   Vurder trafikkbegrensning i proxyen hvis tjenesten eksponeres på internett.
 - Hendelser utløper etter tre kalendermåneder i UTC. API-et filtrerer dem
-  bort ved utløp. MariaDB-jobben `purge_expired_events` sletter utløpte
-  rader hvert minutt. Sletting av en knapp sletter hendelsene i samme
+  bort ved utløp. MariaDB-jobben `purge_expired_events` eller cron-jobben
+  sletter utløpte rader hvert minutt. Sletting av en knapp sletter hendelsene i samme
   transaksjon. Brukere og knapper har ingen automatisk utløpsdato.
 
-## Drift og tester
+## Emoji-ikoner
 
-MariaDB importerer [skjemaet](database/schema.sql) ved opprettelse av et tomt
-datavolum. Ved bruk av egen MariaDB må hendelsesplanleggeren være aktivert
-(`event_scheduler=ON`). PHP bruker PDO MySQL. For å lage PNG-ikoner kjører
-PHP et lite Python-program med Pillow, libraqm og Noto Color Emoji når
-knappen opprettes eller skifter utseende. Docker-imaget inneholder disse
-avhengighetene.
+PHP GD skalerer emojien og legger den på valgt bakgrunnsfarge når du
+oppretter eller endrer en knapp. Ferdige ikoner lagres i databasen som PNG på
+180 × 180 piksler. Eksisterende ikoner beholdes til emoji eller farge endres.
+
+[Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3) av Twitter
+og andre bidragsytere er lisensiert under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Lisensen](assets/LICENSE-TWEMOJI) og PNG-bildene følger med i repoet.
+Bildene fra `assets/72x72` ligger i `assets/twemoji.zip` med nye filnavn.
+Kun ved oppdatering av ikonsettet trenger du å kjøre
+`python3 tools/pack-emoji.py /sti/til/twemoji` fra en lokal kopi av kildekoden.
+
+## Tester
 
 Kjør integrasjonstestene med Docker Compose, OpenSSL og Python 3 på verten.
 
