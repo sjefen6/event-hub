@@ -1,0 +1,151 @@
+"""Run with tests/run.sh against an isolated Compose project."""
+import concurrent.futures
+import http.client
+import json
+import struct
+import subprocess
+import sys
+import uuid
+from urllib.parse import urlencode, urlsplit
+
+ADDRESS = sys.argv[1]
+
+
+def request(path, method="GET", body=None, status=200):
+    connection = http.client.HTTPConnection(ADDRESS, timeout=15)
+    headers = {}
+    if body is not None:
+        body = json.dumps(body)
+        headers["Content-Type"] = "application/json"
+    connection.request(method, path, body, headers)
+    response = connection.getresponse()
+    raw = response.read()
+    connection.close()
+    assert response.status == status, (method, path, response.status, raw[:400])
+    assert "no-store" in response.getheader("Cache-Control", "")
+    if status == 303:
+        return response.getheader("Location")
+    if not raw:
+        return None
+    mime = response.getheader("Content-Type")
+    if "json" in mime:
+        return json.loads(raw)
+    return raw if mime == "image/png" else raw.decode()
+
+
+def sql(statement):
+    return subprocess.check_output([
+        "docker", "compose", "exec", "-T", "db", "sh", "-c",
+        'exec mariadb -BN -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"',
+    ], input=statement, text=True).strip()
+
+
+def events(**filters):
+    return request(api + "/events?" + urlencode(filters))
+
+
+owner = str(uuid.uuid4())
+api = "/api/" + owner
+other = "/api/" + str(uuid.uuid4())
+endpoints = api + "/endpoints"
+coffee = {"name": "Kaffe", "emoji": "☕", "background_color": "#fec78b"}
+
+for bad in ["null", "00000000-0000-0000-0000-000000000000", "00000000-0000-4000-8000-000000000001",
+            "11111111-1111-4111-8111-111111111111", str(uuid.uuid1())]:
+    request("/api/" + bad + "/endpoints", "POST", coffee, 400)
+for bad in [{"name": "  "}, {"emoji": "AB"}, {"emoji": "☕☕"}, {"emoji": "2"},
+            {"emoji": None}, {"background_color": "red"}, {"id": "123"}]:
+    request(endpoints, "POST", coffee | bad, 422)
+request(endpoints, status=404)
+assert sql("SELECT COUNT(*) FROM users") == "0"
+print("OK: GUID and payload validation, no account on failure")
+
+first = request(endpoints, "POST", coffee, 201)
+second = request(endpoints, "POST", coffee | {"name": "Tur", "emoji": "🐕"}, 201)
+foreign = request(other + "/endpoints", "POST", coffee, 201)
+hook = urlsplit(first["webhook_url"]).path
+second_hook = urlsplit(second["webhook_url"]).path
+setup = urlsplit(first["install_url"]).path
+app = setup.removesuffix("/add")
+key = hook.split("/")[-1]
+assert first["webhook_url"] == "http://test.local" + hook
+assert len({key, first["id"], owner}) == 3
+assert uuid.UUID(key).version == uuid.UUID(first["id"]).version == 4
+assert first["background_color"] == "#FEC78B"
+assert sorted(request("/api/" + owner.upper() + "/endpoints"), key=lambda e: e["name"]) == [first, second]
+assert request(other + "/endpoints") == [foreign]
+for invalid in [first["id"], key]:
+    request("/api/" + invalid + "/events", status=404)
+    request("/api/" + invalid + "/endpoints", status=404)
+for invalid in [owner, first["id"]]:
+    request("/hook/" + invalid, status=404)
+for method in ["PATCH", "DELETE"]:
+    request(other + "/endpoints/" + first["id"], method, coffee, 404)
+request(hook, "HEAD", status=405)
+request(hook, "POST", status=405)
+print("OK: owner isolation, separate webhook key and HTTP methods")
+
+html = request(setup)
+assert "Legg til" in html and owner not in html
+manifest = request(app + "/manifest.webmanifest")
+assert manifest["start_url"] == app and manifest["display"] == "browser"
+png = request(manifest["icons"][0]["src"])
+assert png.startswith(b"\x89PNG") and struct.unpack(">II", png[16:24]) == (180, 180)
+assert events()["events"] == []
+receipt = request(app, status=303)
+assert receipt.startswith(app + "/done?")
+assert "Registrert" in request(receipt)
+request(receipt)
+assert len(events()["events"]) == 1
+url = endpoints + "/" + first["id"]
+edited = request(url, "PATCH", {"name": "<Tur>", "emoji": "👩🏽‍💻"})
+assert edited["webhook_url"] == first["webhook_url"]
+assert request(app + "/icon.png") != png
+assert "&lt;Tur&gt;" in request(setup)
+assert request(url, "PATCH", {"emoji": "🇳🇴"})["emoji"] == "🇳🇴"
+assert request(url, "PATCH", {"emoji": "1️⃣"})["emoji"] == "1️⃣"
+print("OK: iOS setup, icon, manifest, single event, reload, edits and escaping")
+
+for path in [hook, hook, second_hook]:
+    result = request(path)
+    assert result["ok"] and result["timestamp"].endswith("Z")
+assert not request(other + "/events")["events"]
+assert not request(other + "/events?endpoint_id=" + first["id"])["events"]
+page = events(limit=2)
+assert page["has_more"] and page["next_after_id"] == 2 and page["server_time"].endswith("Z")
+page = events(limit=2, after_id=2)
+assert not page["has_more"] and page["next_after_id"] == 4
+assert events(after_id=4)["next_after_id"] == 4
+assert len(events(endpoint_id=first["id"])["events"]) == 3
+stamp = result["timestamp"]
+assert events(**{"from": stamp})["events"][-1]["id"] == 4
+assert not events(to=stamp, endpoint_id=second["id"])["events"]
+for bad in ["limit=1001", "after_id=-1", "from=2026-02-30T00:00:00Z",
+            "from=2026-12-24", "to[]=today", "endpoint_id=abc", "wrong=1"]:
+    request(api + "/events?" + bad, status=400)
+print("OK: filtering, time boundaries and pagination")
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+    futures = [pool.submit(request, path) for path in [hook, second_hook] * 60]
+    for future in futures:
+        assert future.result()["ok"]
+all_events = events(limit=1000)["events"]
+assert [row["id"] for row in all_events] == list(range(1, 125))
+assert events()["has_more"] and len(events()["events"]) == 100
+print("OK: 120 concurrent calls across two endpoints, consecutive IDs")
+
+assert sql("SELECT @@event_scheduler") == "ON"
+assert sql("SELECT STATUS FROM information_schema.EVENTS WHERE EVENT_NAME='purge_expired_events'") == "ENABLED"
+sql("UPDATE events SET recorded_at = UTC_TIMESTAMP(3) - INTERVAL 4 MONTH WHERE id=4")
+assert len(events(endpoint_id=second["id"])["events"]) == 60
+request(url, "DELETE", status=204)
+request(hook, status=404)
+request(setup, status=404)
+assert not events(endpoint_id=first["id"])["events"]
+assert sql("SELECT COUNT(*) FROM events WHERE endpoint_id='" + first["id"] + "'") == "0"
+assert request(endpoints) == [second]
+request(second_hook)
+assert events(after_id=124)["next_after_id"] == 125
+logs = subprocess.check_output(["docker", "compose", "logs", "web"], text=True)
+assert owner not in logs and key not in logs
+print("OK: expiration, cascading delete, cursor continuity and private access logs")

@@ -1,0 +1,147 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../src/input.php';
+require __DIR__ . '/../src/Store.php';
+require __DIR__ . '/../src/pages.php';
+
+header('Cache-Control: no-store');
+header('Referrer-Policy: no-referrer');
+header('X-Content-Type-Options: nosniff');
+header('X-Robots-Tag: noindex, nofollow');
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+
+function jsonResponse(mixed $value, int $status = 200, string $type = 'application/json'): never
+{
+    http_response_code($status);
+    header("Content-Type: $type; charset=utf-8");
+    echo json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    exit;
+}
+
+function allow(string ...$methods): void
+{
+    if (!in_array($_SERVER['REQUEST_METHOD'], $methods, true)) {
+        header('Allow: ' . implode(', ', $methods));
+        throw new HttpError(405, 'Metoden støttes ikke.');
+    }
+}
+
+function describeEndpoint(array $row): array
+{
+    $base = rtrim(getenv('BASE_URL'), '/');
+    $hook = $row['hook_guid'];
+    return [
+        'id' => $row['id'],
+        'name' => $row['name'],
+        'emoji' => $row['emoji'],
+        'background_color' => $row['background_color'],
+        'webhook_url' => "$base/hook/$hook",
+        'install_url' => "$base/app/$hook/add",
+    ];
+}
+
+function api(string $guid, string $collection, ?string $id): never
+{
+    $hash = userHash($guid);
+    $store = new Store();
+    if ($collection === 'events' && $id === null) {
+        allow('GET');
+        jsonResponse($store->events($store->owner($hash), eventFilters($_GET)));
+    }
+    if ($collection !== 'endpoints') {
+        throw new HttpError(404, 'Ikke funnet.');
+    }
+    if ($id === null) {
+        allow('GET', 'POST');
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            jsonResponse(describeEndpoint($store->create($hash, endpointInput(false))), 201);
+        }
+        jsonResponse(array_map('describeEndpoint', $store->endpoints($store->owner($hash))));
+    }
+    if (!validUuid($id)) {
+        throw new HttpError(404, 'Ikke funnet.');
+    }
+    allow('PATCH', 'DELETE');
+    $owner = $store->owner($hash);
+    if ($_SERVER['REQUEST_METHOD'] === 'PATCH') {
+        jsonResponse(describeEndpoint($store->update($owner, strtolower($id), endpointInput(true))));
+    }
+    $store->delete($owner, strtolower($id));
+    http_response_code(204);
+    exit;
+}
+
+function webhook(string $hook, bool $app, ?string $page): never
+{
+    if (!validUuid($hook)) {
+        throw new HttpError(404, 'Ikke funnet.');
+    }
+    allow('GET');
+    $hook = strtolower($hook);
+    $store = new Store();
+    $path = "/app/$hook";
+    if ($page === null) {
+        $timestamp = $store->record($hook);
+        if (!$app) {
+            jsonResponse(['ok' => true, 'timestamp' => $timestamp]);
+        }
+        header("Location: $path/done?t=" . rawurlencode($timestamp), true, 303);
+        exit;
+    }
+    if ($page === 'icon.png') {
+        $icon = $store->icon($hook);
+        header('Content-Type: image/png');
+        echo $icon;
+        exit;
+    }
+    $appearance = $store->appearance($hook);
+    if ($page === 'manifest.webmanifest') {
+        jsonResponse([
+            'name' => $appearance['name'],
+            'short_name' => $appearance['name'],
+            'start_url' => $path,
+            'scope' => $path,
+            'display' => 'browser',
+            'background_color' => $appearance['background_color'],
+            'theme_color' => $appearance['background_color'],
+            'icons' => [['src' => "$path/icon.png", 'sizes' => '180x180', 'type' => 'image/png']],
+        ], 200, 'application/manifest+json');
+    }
+    if ($page === 'add') {
+        showPage($path, $appearance);
+    }
+    $time = $_GET['t'] ?? null;
+    if (!is_string($time) || !preg_match('/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\z/', $time)) {
+        throw new HttpError(400, 'Mangler tidspunkt for kvitteringen.');
+    }
+    showPage($path, $appearance, $time);
+}
+
+$path = explode('?', $_SERVER['REQUEST_URI'], 2)[0];
+try {
+    if (preg_match('~^/api/([^/]+)/(endpoints|events)(?:/([^/]+))?$~D', $path, $match)) {
+        api($match[1], $match[2], $match[3] ?? null);
+    }
+    if (preg_match('~^/hook/([^/]+)$~D', $path, $match)) {
+        webhook($match[1], false, null);
+    }
+    if (preg_match('~^/app/([^/]+)(?:/(add|done|manifest\.webmanifest|icon\.png))?$~D', $path, $match)) {
+        webhook($match[1], true, $match[2] ?? null);
+    }
+    throw new HttpError(404, 'Ikke funnet.');
+} catch (Throwable $error) {
+    if ($error instanceof HttpError) {
+        $status = $error->getCode();
+        $message = $error->getMessage();
+    } else {
+        error_log(sprintf('Event Hub: %s (%s) at %s:%d', $error::class, $error->getCode(), basename($error->getFile()), $error->getLine()));
+        $status = 500;
+        $message = 'En intern feil oppstod.';
+    }
+    if (str_starts_with($path, '/app/')) {
+        http_response_code($status);
+        showPageError($status === 404 ? 'Fant ikke knappen. Den kan ha blitt slettet.' : $message);
+    }
+    jsonResponse(['error' => $message], $status);
+}
