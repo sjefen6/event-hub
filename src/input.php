@@ -9,14 +9,8 @@ final class HttpError extends RuntimeException
     }
 }
 
-// The kinds of toggle and their two states. A toggle starts with the first state.
-const TOGGLES = ['on-off' => ['on', 'off'], 'start-stop' => ['start', 'stop']];
-
-// The state if this kind of toggle has it, otherwise null.
-function toggleState(?string $toggle, ?string $state): ?string
-{
-    return in_array($state, TOGGLES[$toggle] ?? [], true) ? $state : null;
-}
+// The kinds of toggle. The kind only decides the words: true is on or started, false is off or stopped.
+const TOGGLES = ['on-off', 'start-stop'];
 
 function uuid(): string
 {
@@ -46,13 +40,14 @@ function eventKey(bool $required): ?string
 }
 
 // The state a client asks for on a toggle, or null to take the opposite of the current one.
-function eventState(): ?string
+function eventState(): ?bool
 {
-    $state = $_GET['state'] ?? null;
-    if ($state !== null && !is_string($state)) {
-        throw new HttpError(400, t('Invalid {key}.', ['key' => 'state']));
-    }
-    return $state;
+    return match ($_GET['state'] ?? null) {
+        null => null,
+        'true' => true,
+        'false' => false,
+        default => throw new HttpError(400, t('Invalid {key}.', ['key' => 'state'])),
+    };
 }
 
 function userHash(string $guid): string
@@ -86,7 +81,7 @@ function endpointInput(bool $partial): array
         || (!$partial && array_diff($required, array_keys($data)))) {
         throw new HttpError(422, t('Valid fields are name, emoji, background_color and toggle.'));
     }
-    if (isset($data['toggle']) && !(is_string($data['toggle']) && isset(TOGGLES[$data['toggle']]))) {
+    if (isset($data['toggle']) && !in_array($data['toggle'], TOGGLES, true)) {
         throw new HttpError(422, t('toggle must be on-off, start-stop or null.'));
     }
     foreach (array_diff_key($data, ['toggle' => null]) as $value) {

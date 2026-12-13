@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS events (
     id BIGINT UNSIGNED NOT NULL,
     endpoint_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     event_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
-    state VARCHAR(8) CHARACTER SET ascii,
+    state BOOLEAN,
     recorded_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     deleted_at DATETIME(3),
     expires_at DATETIME(3) AS (recorded_at + INTERVAL 3 MONTH) PERSISTENT,
@@ -44,6 +44,6 @@ ALTER TABLE endpoints
     ADD COLUMN IF NOT EXISTS toggle VARCHAR(16) CHARACTER SET ascii AFTER background_color;
 ALTER TABLE events
     ADD COLUMN IF NOT EXISTS event_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin AFTER endpoint_id,
-    ADD COLUMN IF NOT EXISTS state VARCHAR(8) CHARACTER SET ascii AFTER event_key,
+    ADD COLUMN IF NOT EXISTS state BOOLEAN AFTER event_key,
     ADD COLUMN IF NOT EXISTS deleted_at DATETIME(3) AFTER recorded_at,
     ADD UNIQUE KEY IF NOT EXISTS by_key (endpoint_id, event_key);

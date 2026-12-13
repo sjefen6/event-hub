@@ -138,7 +138,7 @@ final class Store
     {
         return [
             'key' => $key,
-            'state' => $row['state'],
+            'state' => stateValue($row['state']),
             'timestamp' => isoTime($row['recorded_at']),
             'deleted' => isset($row['deleted_at']),
         ];
@@ -157,7 +157,7 @@ final class Store
 
     // Records a new event. A key that the button has seen before returns that event instead.
     // On a toggle the event gets a state: the one given, or else the opposite of the button's state.
-    public function record(string $hook, ?string $key = null, ?string $state = null): array
+    public function record(string $hook, ?string $key = null, ?bool $state = null): array
     {
         return $this->transaction(function () use ($hook, $key, $state) {
             // Hold the owner's row until commit, so a later ID can never become
@@ -170,13 +170,11 @@ final class Store
             if ($key !== null && ($known = $this->event($hook, $key))) {
                 return $known;
             }
-            $states = TOGGLES[$row['toggle']] ?? [];
-            if ($state !== null && !in_array($state, $states, true)) {
+            if ($row['toggle'] !== null) {
+                // A toggle without a state starts with true.
+                $state ??= !$this->one(self::ENDPOINT . ' WHERE e.hook_guid = ?', [$hook])['state'];
+            } elseif ($state !== null) {
                 throw new HttpError(400, t('Invalid {key}.', ['key' => 'state']));
-            }
-            if ($states) {
-                $current = $this->one(self::ENDPOINT . ' WHERE e.hook_guid = ?', [$hook])['state'];
-                $state ??= $states[(int) ($current === $states[0])];
             }
             $key ??= uuid();
             $next = $row['last_event_id'] + 1;
@@ -184,7 +182,7 @@ final class Store
             $event = $this->one(
                 'INSERT INTO events (user_id, id, endpoint_id, event_key, state) VALUES (?, ?, ?, ?, ?)
                  RETURNING recorded_at, state',
-                [$row['user_id'], $next, $row['id'], $key, $state]
+                [$row['user_id'], $next, $row['id'], $key, $state === null ? null : (int) $state]
             );
             return self::describe($key, $event);
         });
@@ -216,7 +214,7 @@ final class Store
                 'id' => $cursor,
                 'endpoint_id' => $row['endpoint_id'],
                 'key' => $row['event_key'],
-                'state' => $row['state'],
+                'state' => stateValue($row['state']),
                 'timestamp' => isoTime($row['recorded_at']),
             ];
         }
@@ -227,6 +225,11 @@ final class Store
             'has_more' => $more,
         ];
     }
+}
+
+function stateValue(?int $state): ?bool
+{
+    return $state === null ? null : (bool) $state;
 }
 
 function isoTime(string $timestamp): string

@@ -266,19 +266,22 @@ introduced have no key and cannot be deleted this way.
 
 ## Toggles
 
-A button with `toggle` set gives every event a state. An `on-off` toggle has
-the states `on` and `off`, and a `start-stop` toggle has `start` and `stop`.
+A button with `toggle` set gives every event a state, `true` or `false`. The
+kind of toggle only decides the words on the pages: for `on-off`, true is
+“on” and false is “off”. For `start-stop`, true is “started” and false is
+“stopped”.
 
 - A plain call to `webhook_url` records the opposite of the button's current
-  state. A toggle without a state starts with `on` or `start`. This is what
-  the Home Screen icon and an NFC tag do.
-- Add `?state=off` to record a given state. The state need not differ from
-  the current one. A state that the button does not have returns `400`.
+  state. A toggle without a state starts with `true`. This is what the Home
+  Screen icon and an NFC tag do.
+- Add `?state=true` or `?state=false` to record a given state. The state
+  need not differ from the current one. Any other value returns `400`, and
+  so does a state on a button that is not a toggle.
 - The answer and each event in `/events` carry `state`. It is `null` on a
   button that is not a toggle.
 
 ```json
-{"ok":true,"key":"<eventKey>","state":"on","timestamp":"2026-12-12T12:44:58.321Z"}
+{"ok":true,"key":"<eventKey>","state":true,"timestamp":"2026-12-12T12:44:58.321Z"}
 ```
 
 The button's current state is the state of its latest event. `GET
@@ -301,8 +304,8 @@ address, as `?state=`, in the Home Screen icon you add and the tag link you
 copy or save. You can therefore have one icon or tag that flips, and others
 that always switch on or off.
 
-Changing `toggle` keeps the events as they are. The button's state is then
-`null` until the next event.
+Changing the kind of toggle keeps the events and their states, so only the
+words change. Events recorded while `toggle` is `null` have no state.
 
 ## Home Screen
 

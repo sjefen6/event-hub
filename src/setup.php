@@ -16,8 +16,8 @@
     <?php if ($words = toggleWords($appearance['toggle'])): ?>
     <div class="states" role="group" aria-label="<?= t('What a tap does') ?>">
         <button data-state="" aria-pressed="true"><?= t('Toggle') ?></button>
-        <?php foreach ($words as $state => $word): ?>
-        <button data-state="<?= $state ?>" aria-pressed="false"><?= $word['do'] ?></button>
+        <?php foreach ([true, false] as $state): ?>
+        <button data-state="<?= var_export($state, true) ?>" aria-pressed="false"><?= $words[$state]['do'] ?></button>
         <?php endforeach ?>
     </div>
     <?php endif ?>

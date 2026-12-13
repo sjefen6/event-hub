@@ -329,70 +329,71 @@ def lamp_states():
     return [row["state"] for row in request(switch_api + "/events?limit=1000")["events"]]
 
 
-assert [request(lamp_hook)["state"] for _ in range(3)] == ["on", "off", "on"]
-assert request(lamp_hook + "?state=on")["state"] == "on"
-assert lamp_states() == ["on", "off", "on", "on"] and lamp_state() == "on"
-for bad in ["state=start", "state=", "state=ON", "state[]=on"]:
+assert [request(lamp_hook)["state"] for _ in range(3)] == [True, False, True]
+assert request(lamp_hook + "?state=true")["state"] is True
+assert lamp_states() == [True, False, True, True] and lamp_state() is True
+for bad in ["state=on", "state=", "state=TRUE", "state=1", "state[]=true"]:
     assert request(lamp_hook + "?" + bad, status=400) == {"error": "Invalid state."}
-assert request(second_hook + "?state=on", status=400, language=norwegian) == {"error": "Ugyldig state."}
+assert request(second_hook + "?state=true", status=400, language=norwegian) == {"error": "Ugyldig state."}
 key = str(uuid.uuid4())
-answer = request(lamp_hook + "?state=off&key=" + key)
-assert answer["state"] == "off" and request(lamp_hook + "?state=on&key=" + key) == answer
-assert lamp_state() == "off"
+answer = request(lamp_hook + "?state=false&key=" + key)
+assert answer["state"] is False and request(lamp_hook + "?state=true&key=" + key) == answer
+assert lamp_state() is False
 request(lamp_hook + "?key=" + key, "DELETE", status=204)
-assert lamp_state() == "on" and lamp_states() == ["on", "off", "on", "on"]
+assert lamp_state() is True and lamp_states() == [True, False, True, True]
 with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
     for future in [pool.submit(request, lamp_hook) for _ in range(24)]:
         future.result()
-assert lamp_states()[4:] == ["off", "on"] * 12 and lamp_state() == "on"
+assert lamp_states()[4:] == [False, True] * 12 and lamp_state() is True
 print("OK: toggle states flip, can be set, survive retries, fall back on deletion and alternate under load")
 
 receipt = request(lamp_app, status=303)
 page = request(receipt)
 assert "✓ Switched off" in page and "Recorded" not in page and "/undo?key=" in page
-assert f'<a href="{lamp_app}?state=on">Switch on</a>' in page and ">Switch off<" not in page
-assert f'<a class="same" href="{lamp_app}?state=off">Switch off once more</a>' in page
+assert f'<a href="{lamp_app}?state=true">Switch on</a>' in page and ">Switch off<" not in page
+assert f'<a class="same" href="{lamp_app}?state=false">Switch off once more</a>' in page
 page = request(receipt + "&tag=" + tag_id)
-assert f'href="{lamp_app}?state=on&amp;tag={tag_id}"' in page and f'href="{lamp_app}?state=off&amp;tag={tag_id}"' in page
+assert f'href="{lamp_app}?state=true&amp;tag={tag_id}"' in page and f'href="{lamp_app}?state=false&amp;tag={tag_id}"' in page
 page = request(receipt, language=norwegian)
 assert "✓ Slått av" in page and ">Slå på<" in page and ">Slå av en gang til<" in page
 page = request(lamp_app + "/add")
 assert '<button data-state="" aria-pressed="true">Toggle</button>' in page
-assert '<button data-state="on" aria-pressed="false">Switch on</button>' in page and 'data-state="off"' in page
+assert '<button data-state="true" aria-pressed="false">Switch on</button>' in page
+assert '<button data-state="false" aria-pressed="false">Switch off</button>' in page
 assert ">Veksle<" in request(lamp_app + "/add", language=norwegian)
 assert "data-state" not in request(second_app + "/add")
 assert request(lamp_app + "/manifest.webmanifest")["start_url"] == lamp_app
-assert request(lamp_app + "/manifest.webmanifest?state=off")["start_url"] == lamp_app + "?state=off"
-assert request(lamp_app + "/manifest.webmanifest?state=start")["start_url"] == lamp_app
-assert request(second_app + "/manifest.webmanifest?state=on")["start_url"] == second_app
-again = request(lamp_app + "?state=off&tag=" + tag_id, status=303)
+assert request(lamp_app + "/manifest.webmanifest?state=false")["start_url"] == lamp_app + "?state=false"
+request(lamp_app + "/manifest.webmanifest?state=off", status=400)
+assert request(second_app + "/manifest.webmanifest?state=true")["start_url"] == second_app
+again = request(lamp_app + "?state=false&tag=" + tag_id, status=303)
 assert again != receipt + "&tag=" + tag_id and again.endswith("&tag=" + tag_id)
-assert "✓ Switched off" in request(again) and lamp_states()[-2:] == ["off", "off"]
-request(lamp_app + "?state=start", status=400)
+assert "✓ Switched off" in request(again) and lamp_states()[-2:] == [False, False]
+request(lamp_app + "?state=off", status=400)
 request(lamp_app + "/undo?key=" + again.split("key=")[1].split("&")[0], "POST", status=303)
 page = request(again)
 assert "✕ Deleted" in page and 'class="same"' not in page and "/undo" not in page
 assert page.index(">Switch off</a>") < page.index(">Switch on</a>")
-assert lamp_state() == "off" and lamp_states()[-2:] == ["on", "off"]
-print("OK: toggle receipts name the state and offer the opposite, the same and both after undo")
+assert lamp_state() is False and lamp_states()[-2:] == [True, False]
+print("OK: toggle receipts and setup name the state and offer the opposite, the same and both after undo")
 
 timer = request(lamp_url, "PATCH", {"toggle": "start-stop"})
-assert timer["toggle"] == "start-stop" and timer["state"] is None
-assert [request(lamp_hook)["state"] for _ in range(2)] == ["start", "stop"]
-request(lamp_hook + "?state=on", status=400)
-receipt = request(lamp_app + "?state=start", status=303)
+assert timer["toggle"] == "start-stop" and timer["state"] is False
+assert [request(lamp_hook)["state"] for _ in range(2)] == [True, False]
+receipt = request(lamp_app + "?state=true", status=303)
 page = request(receipt)
-assert "✓ Started" in page and f'<a href="{lamp_app}?state=stop">Stop</a>' in page and ">Start once more<" in page
+assert "✓ Started" in page and f'<a href="{lamp_app}?state=false">Stop</a>' in page and ">Start once more<" in page
 page = request(receipt, language=norwegian)
 assert "✓ Startet" in page and ">Stopp<" in page and ">Start en gang til<" in page
-assert lamp_state() == "start"
-assert 'data-state="start"' in request(lamp_app + "/add") and 'data-state="on"' not in request(lamp_app + "/add")
+assert lamp_state() is True
+page = request(lamp_app + "/add")
+assert '<button data-state="true" aria-pressed="false">Start</button>' in page and ">Stop<" in page
 plain = request(lamp_url, "PATCH", {"toggle": None})
 assert plain["toggle"] is None and plain["state"] is None
 assert request(lamp_hook)["state"] is None
-request(lamp_hook + "?state=start", status=400)
+request(lamp_hook + "?state=true", status=400)
 page = request(receipt)
 assert "✓ Recorded" in page and f'<a href="{lamp_app}">Repeat</a>' in page and "state=" not in page
 assert request(lamp_url, "PATCH", {"toggle": "on-off"})["state"] is None
-assert request(lamp_hook)["state"] == "on"
+assert request(lamp_hook)["state"] is True
 print("OK: start-stop toggles, changing the kind and turning the toggle off")

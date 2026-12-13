@@ -30,6 +30,13 @@ function allow(string ...$methods): void
     }
 }
 
+// The address ending that records the given state, or nothing for a plain tap.
+function stateQuery(?bool $state, ?string $tag = null): string
+{
+    $query = http_build_query(['state' => $state === null ? null : var_export($state, true), 'tag' => $tag]);
+    return $query === '' ? '' : "?$query";
+}
+
 function describeEndpoint(array $row): array
 {
     $base = config()['base_url'];
@@ -40,7 +47,7 @@ function describeEndpoint(array $row): array
         'emoji' => $row['emoji'],
         'background_color' => $row['background_color'],
         'toggle' => $row['toggle'],
-        'state' => toggleState($row['toggle'], $row['state']),
+        'state' => $row['toggle'] === null ? null : stateValue($row['state']),
         'webhook_url' => "$base/hook/$hook",
         'install_url' => "$base/app/$hook/add",
     ];
@@ -126,7 +133,7 @@ function webhook(string $hook, bool $app, ?string $page): never
             'name' => $appearance['name'],
             'short_name' => $appearance['name'],
             // The setup page asks for a start address that records a given state.
-            'start_url' => $path . (($state = toggleState($appearance['toggle'], eventState())) ? "?state=$state" : ''),
+            'start_url' => $path . ($appearance['toggle'] === null ? '' : stateQuery(eventState())),
             'scope' => $path,
             'display' => 'browser',
             'background_color' => $appearance['background_color'],

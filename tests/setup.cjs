@@ -190,13 +190,13 @@ async function exercise(engine, profile, platform) {
         await page.goto(lampApp + '/add');
         await page.waitForURL(lampApp);
         assert.deepEqual(await page.locator('.states button').allTextContents(), ['Toggle', 'Switch on', 'Switch off']);
-        await page.click('.states [data-state=off]');
-        assert.equal(page.url(), lampApp + '?state=off');
+        await page.click('.states [data-state=false]');
+        assert.equal(page.url(), lampApp + '?state=false');
         assert.equal(await page.getAttribute('link[rel=manifest]', 'href'),
-            new URL(lampApp).pathname + '/manifest.webmanifest?state=off');
+            new URL(lampApp).pathname + '/manifest.webmanifest?state=false');
         await page.click('#nfc-button');
         await page.click('#copy-link');
-        assert.equal(await page.inputValue('#copyText'), lampApp + '?state=off');
+        assert.equal(await page.inputValue('#copyText'), lampApp + '?state=false');
         await page.click('#close');
         await page.selectOption('#tag', id);
         page.once('dialog', dialog => dialog.accept());
@@ -220,7 +220,7 @@ async function exercise(engine, profile, platform) {
         assert.deepEqual(await page.locator('.choices :is(a, button)').allTextContents(), ['Undo', 'Switch off']);
         await page.click('.choices a');
         await page.waitForSelector('.success:text-is("✓ Switched off")');
-        assert.equal(await state(), 'off');
+        assert.equal(await state(), false);
         const first = page.url();
         await page.click('a.same');
         await page.waitForURL(url => url.href !== first);
@@ -229,10 +229,10 @@ async function exercise(engine, profile, platform) {
         await page.waitForSelector('.deleted');
         assert.deepEqual(await page.locator('.choices :is(a, button)').allTextContents(), ['Switch off', 'Switch on']);
         assert.equal(await page.locator('a.same').count(), 0);
-        assert.equal(await state(), 'off');
+        assert.equal(await state(), false);
         await page.click('.choices a:text-is("Switch on")');
         await page.waitForSelector('.success:text-is("✓ Switched on")');
-        assert.equal(await state(), 'on');
+        assert.equal(await state(), true);
         for (const width of [320, 390]) {
             await page.setViewportSize({width, height: 760});
             assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

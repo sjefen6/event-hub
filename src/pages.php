@@ -150,9 +150,9 @@ function showPage(string $path, array $appearance, ?array $event = null, ?string
 <?php else: ?>
 <?php
     // On a toggle the receipt names the event's state, and each new event says which state it gets.
-    $state = toggleState($appearance['toggle'], $event['state']);
     $words = toggleWords($appearance['toggle']);
-    $record = fn(?string $next) => escape($path . rtrim('?' . http_build_query(['state' => $next, 'tag' => $tag]), '?'));
+    $state = $words ? $event['state'] : null;
+    $record = fn(?bool $next) => escape($path . stateQuery($next, $tag));
 ?>
 <main>
     <img src="<?= $path ?>/icon.png" width="100" height="100" alt="">
@@ -176,7 +176,7 @@ function showPage(string $path, array $appearance, ?array $event = null, ?string
         <a href="<?= $record(null) ?>"><?= $event['deleted'] ? t('Record again') : t('Repeat') ?></a>
         <?php else: ?>
         <?php // After Undo there is no state to be the opposite of, so offer both. ?>
-        <?php foreach (array_reverse(array_keys($words)) as $next): ?>
+        <?php foreach ([false, true] as $next): ?>
         <?php if ($event['deleted'] || $next !== $state): ?>
         <a href="<?= $record($next) ?>"><?= $words[$next]['do'] ?></a>
         <?php endif ?>
@@ -197,17 +197,18 @@ function showPage(string $path, array $appearance, ?array $event = null, ?string
     exit;
 }
 
-// The receipt's words for each state of a toggle: what happened, the button for it, and the button to repeat it.
+// The words for the true and the false state of a toggle: what happened, the button for it,
+// and the button to repeat it. PHP turns the keys true and false into 1 and 0.
 function toggleWords(?string $toggle): array
 {
     return match ($toggle) {
         'on-off' => [
-            'on' => ['done' => t('Switched on'), 'do' => t('Switch on'), 'again' => t('Switch on once more')],
-            'off' => ['done' => t('Switched off'), 'do' => t('Switch off'), 'again' => t('Switch off once more')],
+            true => ['done' => t('Switched on'), 'do' => t('Switch on'), 'again' => t('Switch on once more')],
+            false => ['done' => t('Switched off'), 'do' => t('Switch off'), 'again' => t('Switch off once more')],
         ],
         'start-stop' => [
-            'start' => ['done' => t('Started'), 'do' => t('Start'), 'again' => t('Start once more')],
-            'stop' => ['done' => t('Stopped'), 'do' => t('Stop'), 'again' => t('Stop once more')],
+            true => ['done' => t('Started'), 'do' => t('Start'), 'again' => t('Start once more')],
+            false => ['done' => t('Stopped'), 'do' => t('Stop'), 'again' => t('Stop once more')],
         ],
         default => [],
     };
