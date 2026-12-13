@@ -28,6 +28,10 @@ return [
     'Copy the text manually' => 'Kopier teksten manuelt',
     'Done' => 'Ferdig',
     'Recorded' => 'Registrert',
+    'Deleted' => 'Slettet',
+    'Undo' => 'Angre',
+    'Repeat' => 'Gjenta',
+    'Record again' => 'Registrer på nytt',
     'Edit tag' => 'Rediger brikke',
     'Go to the home page' => 'Til forsiden',
 
@@ -55,7 +59,8 @@ return [
     // Errors
     'Method not allowed.' => 'Metoden støttes ikke.',
     'Not found.' => 'Ikke funnet.',
-    'The receipt is missing its time.' => 'Mangler tidspunkt for kvitteringen.',
+    'Receipt not found. The event may have expired.' => 'Fant ikke kvitteringen. Hendelsen kan ha utløpt.',
+    'The event has been deleted.' => 'Hendelsen er slettet.',
     'Invalid' => 'Ugyldig',
     'An internal error occurred.' => 'En intern feil oppstod.',
     'Something went wrong' => 'Noe gikk galt',

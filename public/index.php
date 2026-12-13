@@ -80,19 +80,32 @@ function webhook(string $hook, bool $app, ?string $page): never
     if (!validUuid($hook)) {
         throw new HttpError(404, t('Not found.'));
     }
-    allow('GET');
     $hook = strtolower($hook);
+    if (!$app) {
+        allow('GET', 'DELETE');
+        $store = new Store();
+        if ($_SERVER['REQUEST_METHOD'] === 'DELETE') {
+            if (!$store->remove($hook, eventKey(true))) {
+                throw new HttpError(404, t('Not found.'));
+            }
+            http_response_code(204);
+            exit;
+        }
+        $event = $store->record($hook, eventKey(false));
+        if ($event['deleted']) {
+            throw new HttpError(410, t('The event has been deleted.'));
+        }
+        jsonResponse(['ok' => true, 'key' => $event['key'], 'timestamp' => $event['timestamp']]);
+    }
+    allow($page === 'undo' ? 'POST' : 'GET');
     $store = new Store();
     $path = "/app/$hook";
     // A tag link names its tag, so that the receipt can link back to it.
     $tag = $_GET['tag'] ?? null;
     $tag = validUuid($tag) ? strtolower($tag) : null;
+    $receipt = fn(string $key) => "Location: $path/done?key=$key" . ($tag === null ? '' : "&tag=$tag");
     if ($page === null) {
-        $timestamp = $store->record($hook);
-        if (!$app) {
-            jsonResponse(['ok' => true, 'timestamp' => $timestamp]);
-        }
-        header("Location: $path/done?t=" . rawurlencode($timestamp) . ($tag === null ? '' : "&tag=$tag"), true, 303);
+        header($receipt($store->record($hook)['key']), true, 303);
         exit;
     }
     if ($page === 'icon.png') {
@@ -120,11 +133,15 @@ function webhook(string $hook, bool $app, ?string $page): never
     if ($page === 'add') {
         showPage($path, $appearance);
     }
-    $time = $_GET['t'] ?? null;
-    if (!is_string($time) || !preg_match('/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\z/', $time)) {
-        throw new HttpError(400, t('The receipt is missing its time.'));
+    $key = eventKey(true);
+    $missing = new HttpError(404, t('Receipt not found. The event may have expired.'));
+    if ($page === 'undo') {
+        // Answer with a redirect, so that reloading the receipt sends nothing twice.
+        $store->remove($hook, $key) || throw $missing;
+        header($receipt($key), true, 303);
+        exit;
     }
-    showPage($path, $appearance, $time, $tag);
+    showPage($path, $appearance, $store->event($hook, $key) ?? throw $missing, $tag);
 }
 
 $path = explode('?', $_SERVER['REQUEST_URI'], 2)[0];
@@ -148,7 +165,7 @@ try {
     if (preg_match('~^/hook/([^/]+)$~D', $path, $match)) {
         webhook($match[1], false, null);
     }
-    if (preg_match('~^/app/([^/]+)(?:/(add|done|info|manifest\.webmanifest|icon\.png))?$~D', $path, $match)) {
+    if (preg_match('~^/app/([^/]+)(?:/(add|done|undo|info|manifest\.webmanifest|icon\.png))?$~D', $path, $match)) {
         webhook($match[1], true, $match[2] ?? null);
     }
     throw new HttpError(404, t('Not found.'));
@@ -163,7 +180,9 @@ try {
     }
     if (str_starts_with($path, '/app/')) {
         http_response_code($status);
-        showPageError(t('Something went wrong'), $status === 404 ? t('Button not found. It may have been deleted.') : $message);
+        // A plain “not found” on these pages means that the button is gone.
+        $missing = $message === t('Not found.');
+        showPageError(t('Something went wrong'), $missing ? t('Button not found. It may have been deleted.') : $message);
     }
     jsonResponse(['error' => $message], $status);
 }

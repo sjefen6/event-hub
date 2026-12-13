@@ -122,9 +122,37 @@ final class Store
         return $this->one('SELECT icon FROM endpoints WHERE hook_guid = ?', [$hook])['icon'];
     }
 
-    public function record(string $hook): string
+    // The event with this key on the button, or null when there is none.
+    public function event(string $hook, string $key): ?array
     {
-        return $this->transaction(function () use ($hook) {
+        $row = $this->query(
+            'SELECT ev.recorded_at, ev.deleted_at FROM events ev JOIN endpoints e ON e.id = ev.endpoint_id
+             WHERE e.hook_guid = ? AND ev.event_key = ?',
+            [$hook, $key]
+        )->fetch();
+        return $row ? self::describe($key, $row) : null;
+    }
+
+    private static function describe(string $key, array $row): array
+    {
+        return ['key' => $key, 'timestamp' => isoTime($row['recorded_at']), 'deleted' => isset($row['deleted_at'])];
+    }
+
+    // Marks the event as deleted. Returns false when the button has no event with this key.
+    public function remove(string $hook, string $key): bool
+    {
+        $changed = $this->query(
+            'UPDATE events ev JOIN endpoints e ON e.id = ev.endpoint_id SET ev.deleted_at = UTC_TIMESTAMP(3)
+             WHERE e.hook_guid = ? AND ev.event_key = ? AND ev.deleted_at IS NULL',
+            [$hook, $key]
+        )->rowCount();
+        return $changed > 0 || $this->event($hook, $key) !== null;
+    }
+
+    // Records a new event. A key that the button has seen before returns that event instead.
+    public function record(string $hook, ?string $key = null): array
+    {
+        return $this->transaction(function () use ($hook, $key) {
             // Hold the owner's row until commit, so a later ID can never become
             // visible to a polling client while an earlier one is still pending.
             $row = $this->one(
@@ -132,20 +160,24 @@ final class Store
                  WHERE e.hook_guid = ? FOR UPDATE',
                 [$hook]
             );
+            if ($key !== null && ($known = $this->event($hook, $key))) {
+                return $known;
+            }
+            $key ??= uuid();
             $next = $row['last_event_id'] + 1;
             $this->query('UPDATE users SET last_event_id = ? WHERE id = ?', [$next, $row['user_id']]);
             $event = $this->one(
-                'INSERT INTO events (user_id, id, endpoint_id) VALUES (?, ?, ?) RETURNING recorded_at',
-                [$row['user_id'], $next, $row['id']]
+                'INSERT INTO events (user_id, id, endpoint_id, event_key) VALUES (?, ?, ?, ?) RETURNING recorded_at',
+                [$row['user_id'], $next, $row['id'], $key]
             );
-            return isoTime($event['recorded_at']);
+            return self::describe($key, $event);
         });
     }
 
     public function events(int $owner, array $filters): array
     {
-        $sql = 'SELECT id, endpoint_id, recorded_at FROM events
-                WHERE user_id = ? AND id > ? AND expires_at > UTC_TIMESTAMP(3)';
+        $sql = 'SELECT id, endpoint_id, event_key, recorded_at FROM events
+                WHERE user_id = ? AND id > ? AND deleted_at IS NULL AND expires_at > UTC_TIMESTAMP(3)';
         $params = [$owner, $filters['after_id']];
         foreach (['endpoint_id' => 'endpoint_id =', 'from' => 'recorded_at >=', 'to' => 'recorded_at <'] as $key => $clause) {
             if (isset($filters[$key])) {
@@ -164,7 +196,12 @@ final class Store
         $cursor = $filters['after_id'];
         foreach ($rows as $row) {
             $cursor = $row['id'];
-            $events[] = ['id' => $cursor, 'endpoint_id' => $row['endpoint_id'], 'timestamp' => isoTime($row['recorded_at'])];
+            $events[] = [
+                'id' => $cursor,
+                'endpoint_id' => $row['endpoint_id'],
+                'key' => $row['event_key'],
+                'timestamp' => isoTime($row['recorded_at']),
+            ];
         }
         return [
             'server_time' => isoTime($this->db->query('SELECT UTC_TIMESTAMP(3)')->fetchColumn()),

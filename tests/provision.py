@@ -67,4 +67,25 @@ web("php", "-r", """
     }
 """)
 assert web("sha256sum", "/tmp/app/config.php") == digest
-print("OK: CLI provisioning, scoped database privileges, unattended reinstall")
+# Tables from before event keys get the new columns, and their events are kept.
+web("php", "-r", """
+    require '/tmp/app/src/config.php';
+    $db = connectDatabase();
+    $db->exec('ALTER TABLE events DROP KEY by_key, DROP COLUMN event_key, DROP COLUMN deleted_at');
+    $db->exec("INSERT INTO users (id, guid_hash) VALUES (1, REPEAT('a', 32))");
+    $db->exec("INSERT INTO endpoints (id, user_id, hook_guid, name, emoji, background_color, icon)
+               VALUES ('e', 1, 'h', 'Old', 'x', '#000000', '')");
+    $db->exec("INSERT INTO events (user_id, id, endpoint_id) VALUES (1, 1, 'e')");
+""")
+web(*cli, "--yes")
+web(*cli, "--yes")
+web("php", "-r", """
+    require '/tmp/app/src/config.php';
+    $db = connectDatabase();
+    $old = $db->query('SELECT event_key, deleted_at FROM events')->fetchAll();
+    if ($old !== [['event_key' => null, 'deleted_at' => null]]
+        || !$db->query("SHOW INDEX FROM events WHERE Key_name = 'by_key' AND Non_unique = 0")->fetch()) {
+        throw new RuntimeException('The upgrade did not add event keys');
+    }
+""")
+print("OK: CLI provisioning, scoped database privileges, unattended reinstall and upgrade")

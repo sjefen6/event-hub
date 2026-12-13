@@ -154,7 +154,7 @@ png = request(manifest["icons"][0]["src"])
 assert png.startswith(b"\x89PNG") and struct.unpack(">II", png[16:24]) == (180, 180)
 assert events()["events"] == []
 receipt = request(app, status=303)
-assert receipt.startswith(app + "/done?")
+assert receipt.startswith(app + "/done?key=")
 assert "✓ Recorded" in request(receipt)
 assert "✓ Registrert" in request(receipt, language=norwegian)
 request(receipt)
@@ -239,6 +239,69 @@ plain = receipt.removesuffix("&tag=" + tag_id)
 for ignored in ["", "&tag=1", "&tag[]=" + tag_id, "&tag=" + str(uuid.uuid1()), "&tag=%22%3E%3Cscript%3E"]:
     assert "/tag/" not in request(plain + ignored)
 assert "tag" not in request(second_app + "?tag=1", status=303)
-assert set(request(second_hook + "?tag=" + tag_id)) == {"ok", "timestamp"}
+assert set(request(second_hook + "?tag=" + tag_id)) == {"ok", "key", "timestamp"}
 assert events(after_id=126)["next_after_id"] == 129
 print("OK: receipts link back to the scanned tag and ignore invalid tag IDs")
+
+key = str(uuid.uuid4())
+recorded = request(second_hook + "?key=" + key.upper())
+assert recorded == {"ok": True, "key": key, "timestamp": recorded["timestamp"]}
+assert request(second_hook + "?key=" + key) == recorded
+generated = request(second_hook)["key"]
+assert uuid.UUID(generated).version == 4 and generated != key
+assert [(row["id"], row["key"]) for row in events(after_id=129)["events"]] == [(130, key), (131, generated)]
+for bad in ["key=1", "key=", "key[]=" + key, "key=" + str(uuid.uuid1())]:
+    assert request(second_hook + "?" + bad, status=400) == {"error": "Invalid key."}
+foreign_hook = urlsplit(foreign["webhook_url"]).path
+assert request(foreign_hook + "?key=" + key)["key"] == key
+assert [row["key"] for row in request(other + "/events")["events"]] == [key]
+assert events(after_id=129)["next_after_id"] == 131
+print("OK: an event key makes repeated webhook calls count once per button")
+
+request(second_hook, "DELETE", status=400)
+request(second_hook + "?key=" + str(uuid.uuid4()), "DELETE", status=404)
+request(foreign_hook + "?key=" + generated, "DELETE", status=404)
+request("/hook/" + str(uuid.uuid4()) + "?key=" + key, "DELETE", status=404)
+for _ in range(2):
+    assert request(second_hook + "?key=" + key.upper(), "DELETE", status=204) is None
+assert [row["key"] for row in events(after_id=129)["events"]] == [generated]
+assert request(second_hook + "?key=" + key, status=410) == {"error": "The event has been deleted."}
+assert request(second_hook + "?key=" + key, status=410, language=norwegian) == {"error": "Hendelsen er slettet."}
+assert events(after_id=129)["next_after_id"] == 131
+assert len(request(other + "/events")["events"]) == 1
+assert sql("SELECT COUNT(*), COUNT(deleted_at) FROM events WHERE event_key='" + key + "'") == "2\t1"
+print("OK: deleting by key hides the event, keeps the key taken and leaves other buttons alone")
+
+receipt = request(second_app, status=303)
+key = receipt.removeprefix(second_app + "/done?key=")
+assert uuid.UUID(key).version == 4
+page = request(receipt)
+assert "✓ Recorded" in page and "✕" not in page
+assert f'action="{second_app}/undo?key={key}"' in page and f'href="{second_app}">Repeat<' in page
+page = request(receipt + "&tag=" + tag_id)
+assert f'action="{second_app}/undo?key={key}&amp;tag={tag_id}"' in page and f'href="{second_app}?tag={tag_id}"' in page
+request(second_app + "/undo?key=" + key, status=405)
+request(receipt, "POST", status=405)
+request(second_app + "/undo", "POST", status=400)
+assert "Receipt not found." in request(second_app + "/undo?key=" + str(uuid.uuid4()), "POST", status=404)
+assert "Fant ikke kvitteringen." in request(second_app + "/done?key=" + str(uuid.uuid4()), status=404, language=norwegian)
+assert "Button not found." in request("/app/" + str(uuid.uuid4()) + "/done?key=" + key, status=404)
+request(second_app + "/done", status=400)
+request(second_app + "/done?t=2026-12-12T12:44:58.321Z", status=400)
+assert events(after_id=131)["events"][0]["key"] == key
+for _ in range(2):
+    assert request(second_app + "/undo?key=" + key + "&tag=" + tag_id, "POST", status=303) == receipt + "&tag=" + tag_id
+page = request(receipt)
+assert "✕ Deleted" in page and "✓" not in page and "/undo" not in page
+assert f'href="{second_app}">Record again<' in page
+assert "✕ Slettet" in request(receipt, language=norwegian) and "Registrer på nytt" in request(receipt, language=norwegian)
+assert not events(after_id=131)["events"]
+request(second_hook + "?key=" + key, status=410)
+print("OK: receipts found by key, undo through POST and redirect, deleted receipts")
+
+racing = str(uuid.uuid4())
+with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+    futures = [pool.submit(request, second_hook + "?key=" + racing) for _ in range(24)]
+    assert len({future.result()["timestamp"] for future in futures}) == 1
+assert sql("SELECT COUNT(*) FROM events WHERE event_key='" + racing + "'") == "1"
+print("OK: 24 concurrent calls with one key record one event")

@@ -85,13 +85,38 @@ svg {
 p { margin: .25rem 0; }
 .success { color: var(--success); margin-top: 2rem; font-weight: 650; }
 time { font-size: 2.6rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.deleted { color: var(--error); margin-top: 2rem; font-weight: 650; }
+.deleted ~ :is(time, #date) { color: var(--muted); text-decoration: line-through; }
+.deleted ~ time { text-decoration-thickness: 2px; }
+.choices { display: flex; justify-content: center; gap: .75rem; margin-top: 2rem; }
+.choices form { display: contents; }
+.choices :is(a, button) {
+    flex: 1;
+    max-width: 11rem;
+    white-space: nowrap;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: .5rem .9rem;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    background: var(--field);
+    border: 1px solid var(--field-line);
+    border-radius: .75rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+.choices :is(a, button):hover { border-color: var(--focus); }
 a.tag {
     display: inline-block;
-    margin-top: 1.5rem;
+    margin-top: 1rem;
     padding: .7rem 1rem;
     color: var(--purple);
     font-weight: 600;
     text-decoration: none;
 }
 a.tag:hover { text-decoration: underline; text-underline-offset: .2em; }
-a.tag:focus-visible { outline: 3px solid var(--focus); }
+:is(a.tag, .choices a, .choices button):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
