@@ -97,6 +97,20 @@ async function exercise(engine, profile, platform) {
         await page.goto(existing);
         await page.waitForSelector('time');
         assert.equal(await count(), 2);
+        // Undo deletes the event. The receipt then offers to record it again.
+        const undone = page.url();
+        await page.click('.choices button');
+        await page.waitForSelector('.deleted');
+        assert.equal(page.url(), undone);
+        assert.equal(await count(), 1);
+        await page.reload();
+        assert(await page.isVisible('.deleted'));
+        assert.equal(await page.locator('.choices button').count(), 0);
+        await page.click('.choices a');
+        await page.waitForSelector('.success');
+        assert.notEqual(page.url(), undone);
+        assert.equal(await page.getAttribute('a.tag', 'href'), '/tag/' + id + '/edit');
+        assert.equal(await count(), 2);
 
         // Tags linked to other events on this Event Hub show that event too.
         const tea = await (await fetch(api + '/endpoints', {

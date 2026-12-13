@@ -23,6 +23,19 @@ function validUuid(mixed $value): bool
         preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $value) === 1;
 }
 
+// The client's own ID for an event, from the address.
+function eventKey(bool $required): ?string
+{
+    $key = $_GET['key'] ?? null;
+    if ($key === null && !$required) {
+        return null;
+    }
+    if (!validUuid($key)) {
+        throw new HttpError(400, t('Invalid {key}.', ['key' => 'key']));
+    }
+    return strtolower($key);
+}
+
 function userHash(string $guid): string
 {
     if (!validUuid($guid)) {

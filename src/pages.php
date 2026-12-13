@@ -112,7 +112,7 @@ function copyFallback(): void
     <?php
 }
 
-function showPage(string $path, array $appearance, ?string $timestamp = null, ?string $tag = null): never
+function showPage(string $path, array $appearance, ?array $event = null, ?string $tag = null): never
 {
     $name = escape($appearance['name']);
     $color = escape($appearance['background_color']);
@@ -129,7 +129,7 @@ function showPage(string $path, array $appearance, ?string $timestamp = null, ?s
     <link rel="apple-touch-icon" sizes="180x180" href="<?= $path ?>/icon.png">
     <link rel="icon" href="<?= $path ?>/icon.png">
     <link rel="stylesheet" href="/app.css">
-    <?php if ($timestamp === null): ?>
+    <?php if ($event === null): ?>
     <link rel="manifest" href="<?= $path ?>/manifest.webmanifest">
     <link rel="stylesheet" href="/tags.css">
     <link rel="stylesheet" href="/setup.css">
@@ -140,15 +140,27 @@ function showPage(string $path, array $appearance, ?string $timestamp = null, ?s
     <title><?= $name ?></title>
 </head>
 <body>
-<?php if ($timestamp === null): ?>
+<?php if ($event === null): ?>
     <?php require __DIR__ . '/setup.php'; ?>
 <?php else: ?>
 <main>
     <img src="<?= $path ?>/icon.png" width="100" height="100" alt="">
     <h1><?= $name ?></h1>
+    <?php if ($event['deleted']): ?>
+    <p class="deleted">✕ <?= t('Deleted') ?></p>
+    <?php else: ?>
     <p class="success">✓ <?= t('Recorded') ?></p>
-    <time datetime="<?= escape($timestamp) ?>"><?= escape(substr($timestamp, 11, 8)) ?> UTC</time>
-    <p id="date"><?= escape(substr($timestamp, 0, 10)) ?></p>
+    <?php endif ?>
+    <time datetime="<?= $event['timestamp'] ?>"><?= substr($event['timestamp'], 11, 8) ?> UTC</time>
+    <p id="date"><?= substr($event['timestamp'], 0, 10) ?></p>
+    <div class="choices">
+        <?php if (!$event['deleted']): ?>
+        <form method="post" action="<?= "$path/undo?key={$event['key']}" . ($tag === null ? '' : "&amp;tag=$tag") ?>">
+            <button><?= t('Undo') ?></button>
+        </form>
+        <?php endif ?>
+        <a href="<?= $path . ($tag === null ? '' : "?tag=$tag") ?>"><?= $event['deleted'] ? t('Record again') : t('Repeat') ?></a>
+    </div>
     <?php if ($tag !== null): ?>
     <a class="tag" href="/tag/<?= $tag ?>/edit"><?= t('Edit tag') ?></a>
     <?php endif ?>

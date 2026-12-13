@@ -53,7 +53,7 @@ user creates the tables.
 
 Keep `config.php` when you upgrade. Run `php install.php` again to use the
 saved app user without entering a password again. The script creates missing
-tables without emptying existing ones.
+tables and columns without emptying existing ones.
 
 ### Shared hosting with an existing database
 
@@ -142,6 +142,9 @@ test -e .env || (umask 077 && printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 32)
 docker compose up -d --build --wait
 ```
 
+After an upgrade that changes the tables, update an existing data volume
+with `docker compose exec web php /var/www/install.php`.
+
 PHP and Apache listen on `127.0.0.1:8091`. MariaDB is only reachable inside
 the Compose network. The home page at `/` links to GitHub. The first API call
 is usually to create a button. Use `docker compose down` to stop the service
@@ -217,13 +220,46 @@ different user GUIDs to keep two clients apart.
 
 ## Record an event
 
-Call `webhook_url` with an ordinary GET. Every call counts, including
-repeated calls in the same millisecond. The server stores the time of
-receipt in UTC. A successful call returns a response like this.
+Call `webhook_url` with an ordinary GET. Every call without a key counts,
+including repeated calls in the same millisecond. The server stores the time
+of receipt in UTC. A successful call returns a response like this.
 
 ```json
-{"ok":true,"timestamp":"2026-12-12T12:44:58.321Z"}
+{"ok":true,"key":"<eventKey>","timestamp":"2026-12-12T12:44:58.321Z"}
 ```
+
+`key` identifies the event on this button. The server generates a UUID v4
+unless the client sends its own.
+
+### Send each event once
+
+Add `?key=<uuid>` with a new UUID v4 for each event. A repeated call with
+the same key on the same button records nothing and returns the first
+response again, so a client can retry safely after a timeout.
+
+```sh
+key=$(python3 -c 'import uuid; print(uuid.uuid4())')
+curl -fsS "$webhook_url?key=$key"
+```
+
+The same key on another button is a separate event. An invalid key returns
+`400`.
+
+### Delete an event
+
+Send DELETE to `webhook_url` with the event's key. The call returns `204`,
+also when the event is already deleted. An unknown key returns `404`.
+
+```sh
+curl -fsS -X DELETE "$webhook_url?key=$key"
+```
+
+A deleted event disappears from the API at once. Its key stays taken until
+the event expires: recording with that key again returns `410`, so a late
+retry cannot bring the event back. Events recorded before keys were
+introduced have no key and cannot be deleted this way.
+
+## Home Screen
 
 Open `install_url` on the phone. Choose **Home Screen** to add an icon from
 Safari on iPhone or Chrome on Android. You can switch operating system in
@@ -234,6 +270,10 @@ address, so that the browser saves the right bookmark. Reloading the page
 after the address change counts as a tap. When you open the icon, one event
 is recorded and the browser shows a receipt with the local time. You can
 reload the receipt without recording a new event.
+
+The receipt has two buttons. **Undo** deletes the event, and the receipt
+then shows it as deleted. **Repeat** records a new event and opens its
+receipt.
 
 ## NFC tags
 
@@ -319,7 +359,8 @@ curl -fsS --get "$api/events" \
 
 The filters can be combined. Timestamps must contain the date, the time with
 seconds and a time zone (`Z` or an offset such as `+01:00`). Responses use
-UTC with milliseconds.
+UTC with milliseconds. `key` is the event's key from the webhook call, or
+`null` for events recorded before keys were introduced.
 
 ```json
 {
@@ -328,6 +369,7 @@ UTC with milliseconds.
     {
       "id": 1843,
       "endpoint_id": "<endpointId>",
+      "key": "<eventKey>",
       "timestamp": "2026-12-12T12:44:58.321Z"
     }
   ],
@@ -347,7 +389,9 @@ UTC with milliseconds.
 Use a separate cursor per user and set of filters. An empty response keeps
 `after_id`. An event ID is a serial number per user. The server locks the
 user row until the event is recorded. Deletion and expiry can leave gaps in
-the series, and deleted events are not sent as separate notifications.
+the series, and deleted events are not sent as separate notifications. A
+client that has already fetched an event is not told when it is deleted
+later. Fetch the period again with `from` and `to` to find out what is left.
 
 ## Keys and storage
 
@@ -357,8 +401,9 @@ the series, and deleted events are not sent as separate notifications.
   digits outside the version and variant. It cannot prove that the key is
   random.
 - The webhook GUID gives access to record on one button and fetch its
-  display data. It gives no access to the history. The endpoint ID alone
-  gives no access.
+  display data. It gives no access to the history. Together with an event
+  key it can delete that one event. The receipt address contains both. The
+  endpoint ID alone gives no access.
 - Secrets in addresses can end up in browser history, logs and clipboards.
   The service follows the server's usual logging rules. Avoid sharing active
   webhook links where a preview can trigger a GET.
@@ -366,7 +411,8 @@ the series, and deleted events are not sent as separate notifications.
   GUIDs. Consider rate limiting in the proxy if the service is exposed to
   the internet.
 - Events expire after three calendar months in UTC and are hidden from the
-  API immediately. Deleting a button deletes its events in the same
+  API immediately. A deleted event is hidden at once, and its row stays
+  until the event expires. Deleting a button deletes its events in the same
   transaction. Users and buttons have no automatic expiry.
 
 ### Automatic cleanup
