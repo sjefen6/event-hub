@@ -1,8 +1,41 @@
 :root {
-    color-scheme: light;
-    background: #f8fafb;
-    color: #142c39;
+    color-scheme: light dark;
+    --bg: #f8fafb;
+    --text: #142c39;
+    --muted: #516576;
+    --success: #116746;
+    --error: #ac2d43;
+    --purple: #7026b6;
+    --primary: #7026b6;
+    --primary-hover: #581a91;
+    --tint: #efe5fb;
+    --line: #dce3e9;
+    --field: white;
+    --field-line: #b9c6d1;
+    --focus: #a668de;
+    --shadow: #3e24101a;
+    background: var(--bg);
+    color: var(--text);
     font: 100%/1.55 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #0f191f;
+        --text: #e4ebf0;
+        --muted: #9aadbb;
+        --success: #5fd0a2;
+        --error: #ff8f9f;
+        --purple: #c79df2;
+        --primary: #7c32c6;
+        --primary-hover: #8b43d3;
+        --tint: #2d2042;
+        --line: #283740;
+        --field: #17232b;
+        --field-line: #4a5c6b;
+        --focus: #b57be8;
+        --shadow: #0006;
+    }
 }
 
 body {
@@ -38,7 +71,7 @@ section { text-align: left; margin: 2rem auto; }
 h2 { font-size: 1.05rem; }
 ol { padding-left: 1.4rem; }
 li { margin-block: .75rem; padding-left: .25rem; }
-li::marker, p { color: #516576; }
+li::marker, p { color: var(--muted); }
 svg {
     width: 1.2em;
     vertical-align: -.2em;
@@ -50,5 +83,5 @@ svg {
 }
 
 p { margin: .25rem 0; }
-.success { color: #116746; margin-top: 2rem; font-weight: 650; }
+.success { color: var(--success); margin-top: 2rem; font-weight: 650; }
 time { font-size: 2.6rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
