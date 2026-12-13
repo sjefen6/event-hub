@@ -204,6 +204,8 @@ placeholders instead of real keys.
   "name": "Coffee",
   "emoji": "☕",
   "background_color": "#FEC78B",
+  "toggle": null,
+  "state": null,
   "webhook_url": "http://localhost:8091/hook/<hookGuid>",
   "install_url": "http://localhost:8091/app/<hookGuid>/add"
 }
@@ -212,6 +214,8 @@ placeholders instead of real keys.
 - `name` has 1–80 characters. Leading and trailing whitespace is removed.
 - `emoji` must be a single emoji that the bundled Twemoji set can show.
 - `background_color` is a hexadecimal RGB color with `#` and six digits.
+- `toggle` is optional. Set it to `"on-off"` or `"start-stop"` to make the
+  button a [toggle](#toggles). The default is `null`.
 
 The server creates the user automatically on the first successful creation.
 It generates one UUID v4 for the endpoint and another for the webhook.
@@ -225,11 +229,12 @@ including repeated calls in the same millisecond. The server stores the time
 of receipt in UTC. A successful call returns a response like this.
 
 ```json
-{"ok":true,"key":"<eventKey>","timestamp":"2026-12-12T12:44:58.321Z"}
+{"ok":true,"key":"<eventKey>","state":null,"timestamp":"2026-12-12T12:44:58.321Z"}
 ```
 
 `key` identifies the event on this button. The server generates a UUID v4
-unless the client sends its own.
+unless the client sends its own. `state` is the event's state on a
+[toggle](#toggles), and `null` on other buttons.
 
 ### Send each event once
 
@@ -258,6 +263,49 @@ A deleted event disappears from the API at once. Its key stays taken until
 the event expires: recording with that key again returns `410`, so a late
 retry cannot bring the event back. Events recorded before keys were
 introduced have no key and cannot be deleted this way.
+
+## Toggles
+
+A button with `toggle` set gives every event a state, `true` or `false`. The
+kind of toggle only decides the words on the pages: for `on-off`, true is
+“on” and false is “off”. For `start-stop`, true is “started” and false is
+“stopped”.
+
+- A plain call to `webhook_url` records the opposite of the button's current
+  state. A toggle without a state starts with `true`. This is what the Home
+  Screen icon and an NFC tag do.
+- Add `?state=true` or `?state=false` to record a given state. The state
+  need not differ from the current one. Any other value returns `400`, and
+  so does a state on a button that is not a toggle.
+- The answer and each event in `/events` carry `state`. It is `null` on a
+  button that is not a toggle.
+
+```json
+{"ok":true,"key":"<eventKey>","state":true,"timestamp":"2026-12-12T12:44:58.321Z"}
+```
+
+The button's current state is the state of its latest event. `GET
+/endpoints` returns it as `state`. Read it there rather than working it out
+from the events you have fetched: deleting an event moves the state back to
+the event before it, and your client is not told. The state is `null` when
+the button has no event left, for example after three months without one.
+
+An event's state never changes. To correct one, record a new event with the
+right state, or delete the wrong event first.
+
+On the receipt, a toggle shows the state instead of “Recorded”. Next to
+**Undo** is a button that records the opposite state, and below them a
+smaller one that records the same state once more. After **Undo** the
+receipt offers both states.
+
+The setup page at `install_url` has a choice for a toggle: flip the state,
+or always record one of the two states. The choice becomes part of the
+address, as `?state=`, in the Home Screen icon you add and the tag link you
+copy or save. You can therefore have one icon or tag that flips, and others
+that always switch on or off.
+
+Changing the kind of toggle keeps the events and their states, so only the
+words change. Events recorded while `toggle` is `null` have no state.
 
 ## Home Screen
 
@@ -335,7 +383,7 @@ All paths in the table are relative to `/api/{userGuid}`. Use
 
 | Method | Path | Result |
 | --- | --- | --- |
-| POST | `/endpoints` | Create a button with all three fields. |
+| POST | `/endpoints` | Create a button with `name`, `emoji` and `background_color`, and optionally `toggle`. |
 | GET | `/endpoints` | List the buttons and their links. |
 | PATCH | `/endpoints/{endpointId}` | Update one or more fields. The links are kept. |
 | DELETE | `/endpoints/{endpointId}` | Delete the button and its whole history permanently. Returns `204`. |
@@ -365,7 +413,8 @@ curl -fsS --get "$api/events" \
 The filters can be combined. Timestamps must contain the date, the time with
 seconds and a time zone (`Z` or an offset such as `+01:00`). Responses use
 UTC with milliseconds. `key` is the event's key from the webhook call, or
-`null` for events recorded before keys were introduced.
+`null` for events recorded before keys were introduced. `state` is the
+event's state on a [toggle](#toggles), otherwise `null`.
 
 ```json
 {
@@ -375,6 +424,7 @@ UTC with milliseconds. `key` is the event's key from the webhook call, or
       "id": 1843,
       "endpoint_id": "<endpointId>",
       "key": "<eventKey>",
+      "state": null,
       "timestamp": "2026-12-12T12:44:58.321Z"
     }
   ],

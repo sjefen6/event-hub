@@ -53,6 +53,15 @@ final class Store
         }
     }
 
+    // The state of a button is the state of its latest event that is neither deleted nor expired.
+    private const STATE = 'SELECT ev.state FROM events ev
+        WHERE ev.user_id = e.user_id AND ev.endpoint_id = e.id AND ev.deleted_at IS NULL
+          AND ev.expires_at > UTC_TIMESTAMP(3)
+        ORDER BY ev.id DESC LIMIT 1';
+
+    private const ENDPOINT = 'SELECT e.id, e.hook_guid, e.name, e.emoji, e.background_color, e.toggle,
+        (' . self::STATE . ') AS state FROM endpoints e';
+
     public function owner(string $hash): int
     {
         return $this->one('SELECT id FROM users WHERE guid_hash = ?', [$hash])['id'];
@@ -63,12 +72,12 @@ final class Store
         $icon = iconPng($data['emoji'], $data['background_color']);
         return $this->transaction(function () use ($hash, $data, $icon) {
             $this->query('INSERT INTO users (guid_hash) VALUES (?) ON DUPLICATE KEY UPDATE id = id', [$hash]);
-            $endpoint = ['id' => uuid(), 'hook_guid' => uuid()] + $data;
+            $endpoint = ['id' => uuid(), 'hook_guid' => uuid(), 'state' => null] + $data;
             $this->query(
-                'INSERT INTO endpoints (user_id, id, hook_guid, name, emoji, background_color, icon)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO endpoints (user_id, id, hook_guid, name, emoji, background_color, toggle, icon)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 [$this->owner($hash), $endpoint['id'], $endpoint['hook_guid'], $data['name'],
-                 $data['emoji'], $data['background_color'], $icon]
+                 $data['emoji'], $data['background_color'], $data['toggle'], $icon]
             );
             return $endpoint;
         });
@@ -76,30 +85,22 @@ final class Store
 
     public function endpoints(int $owner): array
     {
-        return $this->query(
-            'SELECT id, hook_guid, name, emoji, background_color FROM endpoints
-             WHERE user_id = ? ORDER BY created_at, id',
-            [$owner]
-        )->fetchAll();
+        return $this->query(self::ENDPOINT . ' WHERE e.user_id = ? ORDER BY e.created_at, e.id', [$owner])->fetchAll();
     }
 
     public function update(int $owner, string $id, array $changes): array
     {
         return $this->transaction(function () use ($owner, $id, $changes) {
-            $endpoint = $this->one(
-                'SELECT id, hook_guid, name, emoji, background_color FROM endpoints
-                 WHERE user_id = ? AND id = ? FOR UPDATE',
-                [$owner, $id]
-            );
+            $endpoint = $this->one(self::ENDPOINT . ' WHERE e.user_id = ? AND e.id = ? FOR UPDATE', [$owner, $id]);
             $data = $changes + $endpoint;
             $icon = null;
             if ($data['emoji'] !== $endpoint['emoji'] || $data['background_color'] !== $endpoint['background_color']) {
                 $icon = iconPng($data['emoji'], $data['background_color']);
             }
             $this->query(
-                'UPDATE endpoints SET name = ?, emoji = ?, background_color = ?, icon = COALESCE(?, icon)
+                'UPDATE endpoints SET name = ?, emoji = ?, background_color = ?, toggle = ?, icon = COALESCE(?, icon)
                  WHERE user_id = ? AND id = ?',
-                [$data['name'], $data['emoji'], $data['background_color'], $icon, $owner, $id]
+                [$data['name'], $data['emoji'], $data['background_color'], $data['toggle'], $icon, $owner, $id]
             );
             return $data;
         });
@@ -114,7 +115,7 @@ final class Store
 
     public function appearance(string $hook): array
     {
-        return $this->one('SELECT name, emoji, background_color FROM endpoints WHERE hook_guid = ?', [$hook]);
+        return $this->one('SELECT name, emoji, background_color, toggle FROM endpoints WHERE hook_guid = ?', [$hook]);
     }
 
     public function icon(string $hook): string
@@ -126,7 +127,7 @@ final class Store
     public function event(string $hook, string $key): ?array
     {
         $row = $this->query(
-            'SELECT ev.recorded_at, ev.deleted_at FROM events ev JOIN endpoints e ON e.id = ev.endpoint_id
+            'SELECT ev.recorded_at, ev.deleted_at, ev.state FROM events ev JOIN endpoints e ON e.id = ev.endpoint_id
              WHERE e.hook_guid = ? AND ev.event_key = ?',
             [$hook, $key]
         )->fetch();
@@ -135,7 +136,12 @@ final class Store
 
     private static function describe(string $key, array $row): array
     {
-        return ['key' => $key, 'timestamp' => isoTime($row['recorded_at']), 'deleted' => isset($row['deleted_at'])];
+        return [
+            'key' => $key,
+            'state' => stateValue($row['state']),
+            'timestamp' => isoTime($row['recorded_at']),
+            'deleted' => isset($row['deleted_at']),
+        ];
     }
 
     // Marks the event as deleted. Returns false when the button has no event with this key.
@@ -150,25 +156,33 @@ final class Store
     }
 
     // Records a new event. A key that the button has seen before returns that event instead.
-    public function record(string $hook, ?string $key = null): array
+    // On a toggle the event gets a state: the one given, or else the opposite of the button's state.
+    public function record(string $hook, ?string $key = null, ?bool $state = null): array
     {
-        return $this->transaction(function () use ($hook, $key) {
+        return $this->transaction(function () use ($hook, $key, $state) {
             // Hold the owner's row until commit, so a later ID can never become
             // visible to a polling client while an earlier one is still pending.
             $row = $this->one(
-                'SELECT e.user_id, e.id, u.last_event_id FROM endpoints e JOIN users u ON u.id = e.user_id
+                'SELECT e.user_id, e.id, e.toggle, u.last_event_id FROM endpoints e JOIN users u ON u.id = e.user_id
                  WHERE e.hook_guid = ? FOR UPDATE',
                 [$hook]
             );
             if ($key !== null && ($known = $this->event($hook, $key))) {
                 return $known;
             }
+            if ($row['toggle'] !== null) {
+                // A toggle without a state starts with true.
+                $state ??= !$this->one(self::ENDPOINT . ' WHERE e.hook_guid = ?', [$hook])['state'];
+            } elseif ($state !== null) {
+                throw new HttpError(400, t('Invalid {key}.', ['key' => 'state']));
+            }
             $key ??= uuid();
             $next = $row['last_event_id'] + 1;
             $this->query('UPDATE users SET last_event_id = ? WHERE id = ?', [$next, $row['user_id']]);
             $event = $this->one(
-                'INSERT INTO events (user_id, id, endpoint_id, event_key) VALUES (?, ?, ?, ?) RETURNING recorded_at',
-                [$row['user_id'], $next, $row['id'], $key]
+                'INSERT INTO events (user_id, id, endpoint_id, event_key, state) VALUES (?, ?, ?, ?, ?)
+                 RETURNING recorded_at, state',
+                [$row['user_id'], $next, $row['id'], $key, $state === null ? null : (int) $state]
             );
             return self::describe($key, $event);
         });
@@ -176,7 +190,7 @@ final class Store
 
     public function events(int $owner, array $filters): array
     {
-        $sql = 'SELECT id, endpoint_id, event_key, recorded_at FROM events
+        $sql = 'SELECT id, endpoint_id, event_key, state, recorded_at FROM events
                 WHERE user_id = ? AND id > ? AND deleted_at IS NULL AND expires_at > UTC_TIMESTAMP(3)';
         $params = [$owner, $filters['after_id']];
         foreach (['endpoint_id' => 'endpoint_id =', 'from' => 'recorded_at >=', 'to' => 'recorded_at <'] as $key => $clause) {
@@ -200,6 +214,7 @@ final class Store
                 'id' => $cursor,
                 'endpoint_id' => $row['endpoint_id'],
                 'key' => $row['event_key'],
+                'state' => stateValue($row['state']),
                 'timestamp' => isoTime($row['recorded_at']),
             ];
         }
@@ -210,6 +225,11 @@ final class Store
             'has_more' => $more,
         ];
     }
+}
+
+function stateValue(?int $state): ?bool
+{
+    return $state === null ? null : (bool) $state;
 }
 
 function isoTime(string $timestamp): string

@@ -148,13 +148,21 @@ function showPage(string $path, array $appearance, ?array $event = null, ?string
 <?php if ($event === null): ?>
     <?php require __DIR__ . '/setup.php'; ?>
 <?php else: ?>
+<?php
+    // On a toggle the receipt names the event's state, and each new event says which state it gets.
+    $words = toggleWords($appearance['toggle']);
+    $state = $words ? $event['state'] : null;
+    $record = fn(?bool $next) => escape($path . stateQuery($next, $tag));
+?>
 <main>
     <img src="<?= $path ?>/icon.png" width="100" height="100" alt="">
     <h1><?= $name ?></h1>
     <?php if ($event['deleted']): ?>
     <p class="deleted">✕ <?= t('Deleted') ?></p>
-    <?php else: ?>
+    <?php elseif ($state === null): ?>
     <p class="success">✓ <?= t('Recorded') ?></p>
+    <?php else: ?>
+    <p class="success">✓ <?= $words[$state]['done'] ?></p>
     <?php endif ?>
     <time datetime="<?= $event['timestamp'] ?>"><?= substr($event['timestamp'], 11, 8) ?> UTC</time>
     <p id="date"><?= substr($event['timestamp'], 0, 10) ?></p>
@@ -164,8 +172,20 @@ function showPage(string $path, array $appearance, ?array $event = null, ?string
             <button><?= t('Undo') ?></button>
         </form>
         <?php endif ?>
-        <a href="<?= $path . ($tag === null ? '' : "?tag=$tag") ?>"><?= $event['deleted'] ? t('Record again') : t('Repeat') ?></a>
+        <?php if ($state === null): ?>
+        <a href="<?= $record(null) ?>"><?= $event['deleted'] ? t('Record again') : t('Repeat') ?></a>
+        <?php else: ?>
+        <?php // After Undo there is no state to be the opposite of, so offer both. ?>
+        <?php foreach ([false, true] as $next): ?>
+        <?php if ($event['deleted'] || $next !== $state): ?>
+        <a href="<?= $record($next) ?>"><?= $words[$next]['do'] ?></a>
+        <?php endif ?>
+        <?php endforeach ?>
+        <?php endif ?>
     </div>
+    <?php if ($state !== null && !$event['deleted']): ?>
+    <a class="same" href="<?= $record($state) ?>"><?= $words[$state]['again'] ?></a>
+    <?php endif ?>
     <?php if ($tag !== null): ?>
     <a class="tag" href="/tag/<?= $tag ?>/edit"><?= t('Edit tag') ?></a>
     <?php endif ?>
@@ -175,6 +195,23 @@ function showPage(string $path, array $appearance, ?array $event = null, ?string
 </html>
     <?php
     exit;
+}
+
+// The words for the true and the false state of a toggle: what happened, the button for it,
+// and the button to repeat it. PHP turns the keys true and false into 1 and 0.
+function toggleWords(?string $toggle): array
+{
+    return match ($toggle) {
+        'on-off' => [
+            true => ['done' => t('Switched on'), 'do' => t('Switch on'), 'again' => t('Switch on once more')],
+            false => ['done' => t('Switched off'), 'do' => t('Switch off'), 'again' => t('Switch off once more')],
+        ],
+        'start-stop' => [
+            true => ['done' => t('Started'), 'do' => t('Start'), 'again' => t('Start once more')],
+            false => ['done' => t('Stopped'), 'do' => t('Stop'), 'again' => t('Stop once more')],
+        ],
+        default => [],
+    };
 }
 
 function showPageError(string $title, ?string $message = null): never

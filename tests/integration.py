@@ -109,7 +109,8 @@ for bad in ["null", "00000000-0000-0000-0000-000000000000", "00000000-0000-4000-
             "11111111-1111-4111-8111-111111111111", str(uuid.uuid1())]:
     request("/api/" + bad + "/endpoints", "POST", coffee, 400)
 for bad in [{"name": "  "}, {"emoji": "AB"}, {"emoji": "☕☕"}, {"emoji": "2"},
-            {"emoji": None}, {"background_color": "red"}, {"id": "123"}]:
+            {"emoji": None}, {"background_color": "red"}, {"id": "123"},
+            {"toggle": True}, {"toggle": "yes"}, {"toggle": "on_off"}, {"toggle": 1}]:
     request(endpoints, "POST", coffee | bad, 422)
 assert request(endpoints, "POST", coffee | {"emoji": "AB"}, 422) == {"error": "Choose a single emoji."}
 assert request(endpoints, "POST", coffee | {"emoji": "AB"}, 422, norwegian) == {"error": "Velg én emoji."}
@@ -242,13 +243,13 @@ plain = receipt.removesuffix("&tag=" + tag_id)
 for ignored in ["", "&tag=1", "&tag[]=" + tag_id, "&tag=" + str(uuid.uuid1()), "&tag=%22%3E%3Cscript%3E"]:
     assert "/tag/" not in request(plain + ignored)
 assert "tag" not in request(second_app + "?tag=1", status=303)
-assert set(request(second_hook + "?tag=" + tag_id)) == {"ok", "key", "timestamp"}
+assert set(request(second_hook + "?tag=" + tag_id)) == {"ok", "key", "state", "timestamp"}
 assert events(after_id=126)["next_after_id"] == 129
 print("OK: receipts link back to the scanned tag and ignore invalid tag IDs")
 
 key = str(uuid.uuid4())
 recorded = request(second_hook + "?key=" + key.upper())
-assert recorded == {"ok": True, "key": key, "timestamp": recorded["timestamp"]}
+assert recorded == {"ok": True, "key": key, "state": None, "timestamp": recorded["timestamp"]}
 assert request(second_hook + "?key=" + key) == recorded
 generated = request(second_hook)["key"]
 assert uuid.UUID(generated).version == 4 and generated != key
@@ -308,3 +309,91 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
     assert len({future.result()["timestamp"] for future in futures}) == 1
 assert sql("SELECT COUNT(*) FROM events WHERE event_key='" + racing + "'") == "1"
 print("OK: 24 concurrent calls with one key record one event")
+
+switch_api = "/api/" + str(uuid.uuid4())
+switches = switch_api + "/endpoints"
+assert request(switches, "POST", coffee | {"toggle": "yes"}, 422) == {"error": "toggle must be on-off, start-stop or null."}
+assert second["toggle"] is None and second["state"] is None
+lamp = request(switches, "POST", coffee | {"name": "Lampe", "toggle": "on-off"}, 201)
+assert lamp["toggle"] == "on-off" and lamp["state"] is None
+lamp_url = switches + "/" + lamp["id"]
+lamp_hook = urlsplit(lamp["webhook_url"]).path
+lamp_app = urlsplit(lamp["install_url"]).path.removesuffix("/add")
+
+
+def lamp_state():
+    return request(switches)[0]["state"]
+
+
+def lamp_states():
+    return [row["state"] for row in request(switch_api + "/events?limit=1000")["events"]]
+
+
+assert [request(lamp_hook)["state"] for _ in range(3)] == [True, False, True]
+assert request(lamp_hook + "?state=true")["state"] is True
+assert lamp_states() == [True, False, True, True] and lamp_state() is True
+for bad in ["state=on", "state=", "state=TRUE", "state=1", "state[]=true"]:
+    assert request(lamp_hook + "?" + bad, status=400) == {"error": "Invalid state."}
+assert request(second_hook + "?state=true", status=400, language=norwegian) == {"error": "Ugyldig state."}
+key = str(uuid.uuid4())
+answer = request(lamp_hook + "?state=false&key=" + key)
+assert answer["state"] is False and request(lamp_hook + "?state=true&key=" + key) == answer
+assert lamp_state() is False
+request(lamp_hook + "?key=" + key, "DELETE", status=204)
+assert lamp_state() is True and lamp_states() == [True, False, True, True]
+with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+    for future in [pool.submit(request, lamp_hook) for _ in range(24)]:
+        future.result()
+assert lamp_states()[4:] == [False, True] * 12 and lamp_state() is True
+print("OK: toggle states flip, can be set, survive retries, fall back on deletion and alternate under load")
+
+receipt = request(lamp_app, status=303)
+page = request(receipt)
+assert "✓ Switched off" in page and "Recorded" not in page and "/undo?key=" in page
+assert f'<a href="{lamp_app}?state=true">Switch on</a>' in page and ">Switch off<" not in page
+assert f'<a class="same" href="{lamp_app}?state=false">Switch off once more</a>' in page
+page = request(receipt + "&tag=" + tag_id)
+assert f'href="{lamp_app}?state=true&amp;tag={tag_id}"' in page and f'href="{lamp_app}?state=false&amp;tag={tag_id}"' in page
+page = request(receipt, language=norwegian)
+assert "✓ Slått av" in page and ">Slå på<" in page and ">Slå av en gang til<" in page
+page = request(lamp_app + "/add")
+assert '<button data-state="" aria-pressed="true">Toggle</button>' in page
+assert '<button data-state="true" aria-pressed="false">Switch on</button>' in page
+assert '<button data-state="false" aria-pressed="false">Switch off</button>' in page
+assert ">Veksle<" in request(lamp_app + "/add", language=norwegian)
+assert "data-state" not in request(second_app + "/add")
+assert request(lamp_app + "/manifest.webmanifest")["start_url"] == lamp_app
+assert request(lamp_app + "/manifest.webmanifest?state=false")["start_url"] == lamp_app + "?state=false"
+request(lamp_app + "/manifest.webmanifest?state=off", status=400)
+assert request(second_app + "/manifest.webmanifest?state=true")["start_url"] == second_app
+again = request(lamp_app + "?state=false&tag=" + tag_id, status=303)
+assert again != receipt + "&tag=" + tag_id and again.endswith("&tag=" + tag_id)
+assert "✓ Switched off" in request(again) and lamp_states()[-2:] == [False, False]
+request(lamp_app + "?state=off", status=400)
+request(lamp_app + "/undo?key=" + again.split("key=")[1].split("&")[0], "POST", status=303)
+page = request(again)
+assert "✕ Deleted" in page and 'class="same"' not in page and "/undo" not in page
+assert page.index(">Switch off</a>") < page.index(">Switch on</a>")
+assert lamp_state() is False and lamp_states()[-2:] == [True, False]
+print("OK: toggle receipts and setup name the state and offer the opposite, the same and both after undo")
+
+timer = request(lamp_url, "PATCH", {"toggle": "start-stop"})
+assert timer["toggle"] == "start-stop" and timer["state"] is False
+assert [request(lamp_hook)["state"] for _ in range(2)] == [True, False]
+receipt = request(lamp_app + "?state=true", status=303)
+page = request(receipt)
+assert "✓ Started" in page and f'<a href="{lamp_app}?state=false">Stop</a>' in page and ">Start once more<" in page
+page = request(receipt, language=norwegian)
+assert "✓ Startet" in page and ">Stopp<" in page and ">Start en gang til<" in page
+assert lamp_state() is True
+page = request(lamp_app + "/add")
+assert '<button data-state="true" aria-pressed="false">Start</button>' in page and ">Stop<" in page
+plain = request(lamp_url, "PATCH", {"toggle": None})
+assert plain["toggle"] is None and plain["state"] is None
+assert request(lamp_hook)["state"] is None
+request(lamp_hook + "?state=true", status=400)
+page = request(receipt)
+assert "✓ Recorded" in page and f'<a href="{lamp_app}">Repeat</a>' in page and "state=" not in page
+assert request(lamp_url, "PATCH", {"toggle": "on-off"})["state"] is None
+assert request(lamp_hook)["state"] is True
+print("OK: start-stop toggles, changing the kind and turning the toggle off")

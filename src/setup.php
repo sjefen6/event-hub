@@ -13,6 +13,14 @@
     </div>
     <h1><?= $name ?></h1>
     <p id="summary" aria-live="polite"><?= t('One tap on the icon records “{name}”.', ['name' => $name]) ?></p>
+    <?php if ($words = toggleWords($appearance['toggle'])): ?>
+    <div class="states" role="group" aria-label="<?= t('What a tap does') ?>">
+        <button data-state="" aria-pressed="true"><?= t('Toggle') ?></button>
+        <?php foreach ([true, false] as $state): ?>
+        <button data-state="<?= var_export($state, true) ?>" aria-pressed="false"><?= $words[$state]['do'] ?></button>
+        <?php endforeach ?>
+    </div>
+    <?php endif ?>
     <div class="methods" role="group" aria-label="<?= t('Recording method') ?>">
         <button id="home" aria-pressed="true" aria-controls="instructions">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
