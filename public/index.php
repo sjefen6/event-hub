@@ -125,7 +125,8 @@ function webhook(string $hook, bool $app, ?string $page): never
         jsonResponse([
             'name' => $appearance['name'],
             'short_name' => $appearance['name'],
-            'start_url' => $path,
+            // The setup page asks for a start address that records a given state.
+            'start_url' => $path . (($state = toggleState($appearance['toggle'], eventState())) ? "?state=$state" : ''),
             'scope' => $path,
             'display' => 'browser',
             'background_color' => $appearance['background_color'],

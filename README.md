@@ -295,6 +295,12 @@ On the receipt, a toggle shows the state instead of “Recorded”. Next to
 smaller one that records the same state once more. After **Undo** the
 receipt offers both states.
 
+The setup page at `install_url` has a choice for a toggle: flip the state,
+or always record one of the two states. The choice becomes part of the
+address, as `?state=`, in the Home Screen icon you add and the tag link you
+copy or save. You can therefore have one icon or tag that flips, and others
+that always switch on or off.
+
 Changing `toggle` keeps the events as they are. The button's state is then
 `null` until the next event.
 

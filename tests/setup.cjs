@@ -185,7 +185,36 @@ async function exercise(engine, profile, platform) {
             body: JSON.stringify({name: 'Lampe', emoji: '💡', background_color: '#ffd86b', toggle: 'on-off'}),
         })).json();
         const state = async () => (await (await fetch(api + '/endpoints')).json()).find(row => row.id === lamp.id).state;
-        await page.goto(base + new URL(lamp.install_url).pathname.slice(0, -4));
+        const lampApp = base + new URL(lamp.install_url).pathname.slice(0, -4);
+        // On the setup page, a toggle's icon or tag can flip the state or record a given one.
+        await page.goto(lampApp + '/add');
+        await page.waitForURL(lampApp);
+        assert.deepEqual(await page.locator('.states button').allTextContents(), ['Toggle', 'Switch on', 'Switch off']);
+        await page.click('.states [data-state=off]');
+        assert.equal(page.url(), lampApp + '?state=off');
+        assert.equal(await page.getAttribute('link[rel=manifest]', 'href'),
+            new URL(lampApp).pathname + '/manifest.webmanifest?state=off');
+        await page.click('#nfc-button');
+        await page.click('#copy-link');
+        assert.equal(await page.inputValue('#copyText'), lampApp + '?state=off');
+        await page.click('#close');
+        await page.selectOption('#tag', id);
+        page.once('dialog', dialog => dialog.accept());
+        await page.click('#link-button');
+        await page.waitForSelector('#linked');
+        await page.click('#another');
+        await page.selectOption('#tag', id);
+        assert.equal(await page.textContent('#current-tag'), 'Already linked to “Lampe”.');
+        await page.click('.states [data-state=""]');
+        await page.selectOption('#tag', id);
+        assert.equal(await page.textContent('#link-button'), 'Replace the tag’s link');
+        await page.click('#home');
+        assert.equal(page.url(), lampApp);
+        assert.equal(await state(), null);
+        await page.goto(existing);
+        await page.waitForSelector('.success:text-is("✓ Switched off")');
+        assert.equal(await page.getAttribute('a.tag', 'href'), '/tag/' + id + '/edit');
+        await page.goto(lampApp);
         await page.waitForSelector('time');
         assert.equal(await page.textContent('.success'), '✓ Switched on');
         assert.deepEqual(await page.locator('.choices :is(a, button)').allTextContents(), ['Undo', 'Switch off']);

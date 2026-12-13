@@ -51,6 +51,8 @@ return [
     // Button setup
     'Choose operating system' => 'Velg operativsystem',
     'One tap on the icon records “{name}”.' => 'Ett trykk på ikonet registrerer «{name}».',
+    'What a tap does' => 'Hva et trykk gjør',
+    'Toggle' => 'Veksle',
     'Recording method' => 'Registreringsmåte',
     'Home Screen' => 'Hjem-skjerm',
     'Add to the Home Screen' => 'Legg til på hjemskjermen',

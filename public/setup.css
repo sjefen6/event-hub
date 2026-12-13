@@ -18,6 +18,10 @@
 .nfc .wave { visibility: visible; }
 .setup h1 { margin-bottom: .3rem; }
 .setup p { font-size: .95rem; }
+.states { display: flex; margin-top: 1.3rem; padding: 3px; background: var(--field); border: 1px solid var(--field-line); border-radius: .85rem; }
+.states button { flex: 1; min-width: 0; padding: 0 .3rem; color: var(--muted); font-size: .95rem; border-radius: .65rem; }
+.states button:hover { text-decoration: none; }
+.states [aria-pressed=true] { color: white; background: var(--primary); }
 .methods { display: grid; grid-template-columns: 1fr 1fr; margin-top: 1.6rem; border-bottom: 1px solid var(--line); }
 .methods button { border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); font-size: .95rem; gap: .45rem; min-height: 48px; }
 .methods [aria-pressed=true] { border-color: currentColor; color: var(--purple); }

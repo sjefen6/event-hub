@@ -356,6 +356,15 @@ page = request(receipt + "&tag=" + tag_id)
 assert f'href="{lamp_app}?state=on&amp;tag={tag_id}"' in page and f'href="{lamp_app}?state=off&amp;tag={tag_id}"' in page
 page = request(receipt, language=norwegian)
 assert "✓ Slått av" in page and ">Slå på<" in page and ">Slå av en gang til<" in page
+page = request(lamp_app + "/add")
+assert '<button data-state="" aria-pressed="true">Toggle</button>' in page
+assert '<button data-state="on" aria-pressed="false">Switch on</button>' in page and 'data-state="off"' in page
+assert ">Veksle<" in request(lamp_app + "/add", language=norwegian)
+assert "data-state" not in request(second_app + "/add")
+assert request(lamp_app + "/manifest.webmanifest")["start_url"] == lamp_app
+assert request(lamp_app + "/manifest.webmanifest?state=off")["start_url"] == lamp_app + "?state=off"
+assert request(lamp_app + "/manifest.webmanifest?state=start")["start_url"] == lamp_app
+assert request(second_app + "/manifest.webmanifest?state=on")["start_url"] == second_app
 again = request(lamp_app + "?state=off&tag=" + tag_id, status=303)
 assert again != receipt + "&tag=" + tag_id and again.endswith("&tag=" + tag_id)
 assert "✓ Switched off" in request(again) and lamp_states()[-2:] == ["off", "off"]
@@ -377,6 +386,7 @@ assert "✓ Started" in page and f'<a href="{lamp_app}?state=stop">Stop</a>' in 
 page = request(receipt, language=norwegian)
 assert "✓ Startet" in page and ">Stopp<" in page and ">Start en gang til<" in page
 assert lamp_state() == "start"
+assert 'data-state="start"' in request(lamp_app + "/add") and 'data-state="on"' not in request(lamp_app + "/add")
 plain = request(lamp_url, "PATCH", {"toggle": None})
 assert plain["toggle"] is None and plain["state"] is None
 assert request(lamp_hook)["state"] is None
