@@ -11,8 +11,10 @@ function escape(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-function showHome(?string $tag = null, bool $edit = false): never
+// The home page, or a page for one tag: scanned, as the 'edit' form or as its 'qr' code.
+function showHome(?string $tag = null, ?string $view = null): never
 {
+    $title = $tag === null ? '' : t($view === 'qr' ? 'QR code' : 'Tag') . ' · ';
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html>
@@ -20,7 +22,7 @@ function showHome(?string $tag = null, bool $edit = false): never
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= $tag === null ? 'Event Hub' : t('NFC tag') . ' · Event Hub' ?></title>
+    <title><?= $title ?>Event Hub</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/app.css">
     <link rel="stylesheet" href="/tags.css">
@@ -31,10 +33,10 @@ function showHome(?string $tag = null, bool $edit = false): never
     <?php if ($tag === null): ?>
     <img src="/icon.svg" width="60" height="60" alt="">
     <h1>Event Hub</h1>
-    <p><?= t('Record events with a webhook, a tap or an NFC tag.') ?></p>
+    <p><?= t('Record events with a webhook, a tap, an NFC tag or a QR code.') ?></p>
     <section id="manager" hidden>
         <div class="heading">
-            <h2><?= t('My NFC tags') ?></h2>
+            <h2><?= t('My tags') ?></h2>
             <a href="/tag/<?= uuid() ?>"><?= t('+ New tag') ?></a>
         </div>
         <p id="empty"><?= t('Scan a tag or create a new tag link.') ?></p>
@@ -57,20 +59,30 @@ function showHome(?string $tag = null, bool $edit = false): never
             <button class="address" title="<?= t('Copy tag link') ?>">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/></svg>
             </button>
+            <a class="code" title="<?= t('Show QR code') ?>"><?php qrIcon() ?></a>
             <button class="delete"><?= t('Delete') ?></button>
         </li>
     </template>
     <?php else: ?>
     <a class="brand" href="/"><img src="/icon.svg" width="26" height="26" alt="">Event Hub</a>
+    <?php if ($view === 'qr'): ?>
+    <div id="code" data-tag="<?= escape($tag) ?>" hidden>
+        <h1><?= t('QR code') ?></h1>
+        <canvas id="qr" role="img" aria-label="<?= t('QR code with the tag link') ?>"></canvas>
+        <p class="hint"><?= t('The code holds the tag link. Scan it with the camera instead of an NFC tag.') ?></p>
+        <a id="download" class="primary"><?= t('Download image') ?></a>
+        <button id="print"><?= t('Print') ?></button>
+    </div>
+    <?php else: ?>
     <div class="signal" aria-hidden="true">
         <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="3" fill="currentColor"/>
             <path d="M17 17a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14M12 12a17 17 0 0 0 0 24m24-24a17 17 0 0 1 0 24M7 7a24 24 0 0 0 0 34M41 7a24 24 0 0 1 0 34"/>
         </svg>
     </div>
-    <div id="pair" data-tag="<?= escape($tag) ?>" <?= $edit ? 'data-edit' : '' ?> hidden>
-        <h1 id="title"><?= t('New NFC tag') ?></h1>
+    <div id="pair" data-tag="<?= escape($tag) ?>" <?= $view === 'edit' ? 'data-edit' : '' ?> hidden>
+        <h1 id="title"><?= t('New tag') ?></h1>
         <a id="tag-guide" href="<?= nfcGuideUrl() ?>" target="_blank" rel="noopener noreferrer">
-            <?= t('How to make an Event Hub tag') ?>
+            <?= t('How to make an NFC tag') ?>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg>
         </a>
         <form id="connect">
@@ -86,16 +98,20 @@ function showHome(?string $tag = null, bool $edit = false): never
         <h1><?= t('Tag linked') ?></h1>
         <p><?= t('The next scan of the tag opens {host}.', ['host' => '<strong id="host"></strong>']) ?></p>
         <a id="try" class="primary" href="/tag/<?= rawurlencode($tag) ?>"><?= t('Try the tag') ?></a>
-        <a href="/"><?= t('My NFC tags') ?></a>
+        <a href="/"><?= t('My tags') ?></a>
     </div>
     <div id="forward" hidden>
-        <h1 id="forward-title"><?= t('NFC tag') ?></h1>
+        <h1 id="forward-title"><?= t('Tag') ?></h1>
         <p><?= t('Sending you on to {link} in {time}.', ['link' => '<a id="destination"></a>', 'time' => '<span id="countdown"></span>']) ?></p>
         <a id="edit" href="/tag/<?= rawurlencode($tag) ?>/edit"><?= t('Edit tag') ?></a>
     </div>
+    <?php endif ?>
     <p id="notice" role="status"></p>
-    <button id="address" hidden><?= t('Copy tag link') ?></button>
-    <noscript><?= t('Turn on JavaScript to use NFC tags.') ?></noscript>
+    <div id="share" hidden>
+        <button id="address"><?= t('Copy tag link') ?></button>
+        <a id="code-link"><?php qrIcon() ?><?= t('Show QR code') ?></a>
+    </div>
+    <noscript><?= t('Turn on JavaScript to use tags.') ?></noscript>
     <?php endif ?>
     <?php copyFallback() ?>
 </main>
@@ -103,6 +119,11 @@ function showHome(?string $tag = null, bool $edit = false): never
 </html>
     <?php
     exit;
+}
+
+function qrIcon(): void
+{
+    ?><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3m4-3v3m-7 4h3m4 0v-.01"/></svg><?php
 }
 
 function copyFallback(): void

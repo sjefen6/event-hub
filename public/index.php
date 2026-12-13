@@ -161,14 +161,14 @@ try {
         allow('GET', 'HEAD');
         showHome();
     }
-    if (preg_match('~^/tag(?:/([^/]+)(/edit)?)?/?$~D', $path, $match)) {
+    if (preg_match('~^/tag(?:/([^/]+)(?:/(edit|qr))?)?/?$~D', $path, $match)) {
         allow('GET', 'HEAD');
         $tag = rawurldecode($match[1] ?? '');
         if (!validUuid($tag)) {
             http_response_code(400);
             showPageError(t('Invalid'));
         }
-        showHome(strtolower($tag), isset($match[2]));
+        showHome(strtolower($tag), $match[2] ?? null);
     }
     if (preg_match('~^/api/([^/]+)/(endpoints|events)(?:/([^/]+))?$~D', $path, $match)) {
         api($match[1], $match[2], $match[3] ?? null);

@@ -3,7 +3,8 @@
 # Event Hub
 
 Event Hub stores one timestamp per webhook call. A button can be called from
-a script, added to the Home Screen or linked to an NFC tag.
+a script, added to the Home Screen or linked to a tag: an NFC tag or a
+QR code.
 You manage buttons and fetch the history through the API.
 
 ## Installation on shared hosting
@@ -273,7 +274,7 @@ kind of toggle only decides the words on the pages: for `on-off`, true is
 
 - A plain call to `webhook_url` records the opposite of the button's current
   state. A toggle without a state starts with `true`. This is what the Home
-  Screen icon and an NFC tag do.
+  Screen icon and a tag do.
 - Add `?state=true` or `?state=false` to record a given state. The state
   need not differ from the current one. Any other value returns `400`, and
   so does a state on a button that is not a toggle.
@@ -323,9 +324,10 @@ The receipt has two buttons. **Undo** deletes the event, and the receipt
 then shows it as deleted. **Repeat** records a new event and opens its
 receipt.
 
-## NFC tags
+## Tags
 
-Open `install_url` and choose **NFC tag** on iPhone or Android.
+An Event Hub tag is an NFC tag or a QR code that holds a tag link.
+Open `install_url` and choose **Tag** on iPhone or Android.
 
 - **Saved tag** shows the tags in this browser. ✅ means the tag is free.
   🔗 means it is already linked to this event. ⚠️ means the tag has another
@@ -343,7 +345,7 @@ a notification that you tap to open the link.
 
 ### Prepare an empty tag
 
-Follow [the guide to making an Event Hub tag](nfc/README.md).
+Follow [the guide to making an NFC tag](nfc/README.md).
 Each tag needs its own UUID v4. The `name` parameter suggests a name on the
 first scan. A public link for “Red” can look like this:
 
@@ -352,7 +354,7 @@ first scan. A public link for “Red” can look like this:
 The target address is not part of the tag link.
 
 1. Scan the tag. Choose **Save tag** with or without a target address.
-2. Under **My NFC tags** on the home page you can tap the tag to rename it,
+2. Under **My tags** on the home page you can tap the tag to rename it,
    add a link, or remove the link by emptying the field.
 3. The next scan opens the target address if you have entered one. Otherwise
    it opens the editor. A scan never overwrites the name you have saved.
@@ -364,6 +366,16 @@ tag** to stay and change the tag.
 
 Saving and editing record no event. You can also open `/tag/{uuid}/edit`
 directly to change a tag without opening the target address.
+
+### QR code instead of an NFC tag
+
+**Show QR code** in the editor and the QR icon under **My tags** open
+`/tag/{uuid}/qr`. The page draws the tag link, with its `name` parameter, as
+a QR code in the browser. The image has the name above the code, and the
+icon, “Event Hub” and the host under it, so that a copy on paper shows
+where it belongs. Choose **Download image** for a PNG file or **Print** for
+a page with only the image. Scanning the code with the camera opens the tag
+link, in the same way as scanning an NFC tag.
 
 Other HTTP and HTTPS addresses work too.
 If you enter an address without a scheme, Event Hub adds `https://`.

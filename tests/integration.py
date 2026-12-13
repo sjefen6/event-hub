@@ -57,7 +57,7 @@ home = request("/")
 assert "<h1>Event Hub</h1>" in home
 assert 'href="https://github.com/sjefen6/event-hub"' in home
 assert "/hook/" not in home and "/api/" not in home
-assert "My NFC tags" in home and 'src="/tags.js"' in home
+assert "My tags" in home and 'src="/tags.js"' in home
 request("/", "HEAD")
 request("/", "POST", status=405)
 request("/unknown", status=404)
@@ -66,10 +66,10 @@ print("OK: public homepage and GitHub link")
 norwegian = "nb-NO,nb;q=0.9,en;q=0.8"
 for accepted in [None, "", "*", "de", "en-GB,en;q=0.9,nb;q=0.8", "nb;q=0,en", "nb;q=0.5,en;q=0.7", "nbx,english,en"]:
     page = request("/", language=accepted)
-    assert '<html lang="en">' in page and "My NFC tags" in page, accepted
+    assert '<html lang="en">' in page and "My tags" in page, accepted
 for accepted in [norwegian, "nb", "NO", "nn-NO", "sv,no;q=0.5", "nb,en", " nb-NO ; q=0.8 , en ; q=0.7"]:
     page = request("/", language=accepted)
-    assert '<html lang="nb">' in page and "Mine NFC-brikker" in page, accepted
+    assert '<html lang="nb">' in page and "Mine merker" in page, accepted
 assert request("/unknown", status=404) == {"error": "Not found."}
 assert request("/unknown", status=404, language=norwegian) == {"error": "Ikke funnet."}
 print("OK: English by default, Norwegian when the client prefers it")
@@ -95,9 +95,19 @@ for invalid in ["", "1", "kaffemaskin", "%3Cscript%3E", str(uuid.UUID(int=0)), s
     assert "<h1>Invalid</h1>" in message and "<p>" not in message and "tags.js" not in message
 request("/tag/1/edit", status=400)
 request("/tag/a/b", status=404)
+code = request(tag_path + "/qr?name=Red")
+assert f'<div id="code" data-tag="{tag_id}" hidden>' in code and '<canvas id="qr"' in code
+assert "<title>QR code · Event Hub</title>" in code and 'id="pair"' not in code and "Red" not in code
+assert "<title>QR-kode · Event Hub</title>" in request(tag_path + "/qr", language=norwegian)
+assert f'data-tag="{tag_id}"' in request("/tag/" + tag_id.upper() + "/qr/")
+assert 'id="code"' not in tag and 'id="code-link"' in tag
+request(tag_path + "/qr", "POST", status=405)
+request("/tag/1/qr", status=400)
+request(tag_path + "/qr/edit", status=404)
+assert "export function qrCode" in request("/qr.js")
 assert "localStorage" in request("/tag-tools.js")
 request("/tags.js")
-assert "Brikkelenken er kopiert." in request("/language.js") and "{count} sekunder" in request("/language.js")
+assert "Merkelenken er kopiert." in request("/language.js") and "{count} sekunder" in request("/language.js")
 request("/tags.css")
 print("OK: NFC setup route, tag IDs, HTTP methods and local assets")
 
@@ -238,7 +248,7 @@ second_app = urlsplit(second["install_url"]).path.removesuffix("/add")
 receipt = request(second_app + "?tag=" + tag_id.upper(), status=303)
 assert receipt.endswith("&tag=" + tag_id)
 assert f'href="/tag/{tag_id}/edit">Edit tag<' in request(receipt)
-assert f'href="/tag/{tag_id}/edit">Rediger brikke<' in request(receipt, language=norwegian)
+assert f'href="/tag/{tag_id}/edit">Rediger merke<' in request(receipt, language=norwegian)
 plain = receipt.removesuffix("&tag=" + tag_id)
 for ignored in ["", "&tag=1", "&tag[]=" + tag_id, "&tag=" + str(uuid.uuid1()), "&tag=%22%3E%3Cscript%3E"]:
     assert "/tag/" not in request(plain + ignored)

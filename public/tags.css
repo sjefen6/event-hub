@@ -4,7 +4,7 @@
 }
 .tags [hidden] { display: none !important; }
 .tags h1 { margin-bottom: .5rem; }
-#pair h1, #saved h1, #forward h1 { font-size: clamp(1.45rem, 7vw, 1.85rem); }
+#pair h1, #saved h1, #forward h1, #code h1 { font-size: clamp(1.45rem, 7vw, 1.85rem); }
 .tags #destination { display: inline; text-decoration: underline; text-underline-offset: .2em; }
 #countdown { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #edit { margin-top: 1rem; }
@@ -65,9 +65,11 @@
     margin: 1.4rem 0 .6rem;
 }
 .tags .primary:hover { background: var(--primary-hover); text-decoration: none; }
-.tags .hint, #empty, #address, .tags .github, #manager small, #notice, #error { font-size: .9rem; }
-.tags .github, #address { color: var(--muted); }
-.tags #address { margin-top: .5rem; }
+.tags .hint, #empty, .tags .github, #manager small, #notice, #error { font-size: .9rem; }
+.tags .github { color: var(--muted); }
+#share { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.5rem; margin-top: .5rem; }
+#share :is(a, button) { color: var(--muted); font-size: .9rem; }
+#qr { display: block; width: min(100%, 17rem); margin: 1.2rem auto 1rem; border-radius: .75rem; }
 .tags section { margin: 2rem auto 1.4rem; }
 .tags .heading, #manager li, .tags .actions { display: flex; align-items: center; gap: 1rem; }
 .tags .heading, .tags .actions { justify-content: space-between; }
@@ -80,8 +82,8 @@
 #manager small { color: var(--muted); font-weight: 400; }
 .tags .unlinked { color: var(--purple); font-weight: 550; }
 #manager li strong, #manager li small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tags .address, .tags .delete { min-width: 44px; }
-.tags .address svg { width: 1.4rem; }
+.tags :is(.address, .code, .delete) { min-width: 44px; }
+.tags :is(.address, .code) svg { width: 1.4rem; }
 @media (max-width: 400px) {
     .tags .heading { gap: .4rem; flex-wrap: wrap; }
 }
@@ -89,3 +91,7 @@
 #notice { color: var(--success); }
 #error, .tags .delete { color: var(--error); }
 #notice:empty, #error:empty { margin: 0; }
+@media print {
+    :root { --bg: white; }
+    .tags .brand, #code :is(h1, p, a, button) { display: none; }
+}

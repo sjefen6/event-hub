@@ -28,7 +28,7 @@
         </button>
         <button id="nfc-button" aria-pressed="false" aria-controls="pairing">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9q2 3 0 6M8 7q3 5 0 10M12 5q5 7 0 14M16 3q7 9 0 18"/></svg>
-            <?= t('NFC tag') ?>
+            <?= t('Tag') ?>
         </button>
     </div>
     <section id="instructions" aria-label="<?= t('Add to the Home Screen') ?>">
@@ -43,7 +43,7 @@
             <li><span><?= t('Tap <strong>Add</strong>.') ?></span></li>
         </ol>
     </section>
-    <section id="pairing" aria-label="<?= t('Link to an NFC tag') ?>" hidden>
+    <section id="pairing" aria-label="<?= t('Link to a tag') ?>" hidden>
         <form id="link-tag" hidden>
             <h2><?= t('Saved tag') ?></h2>
             <select id="tag" aria-label="<?= t('Choose a saved tag') ?>" required></select>

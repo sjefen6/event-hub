@@ -166,7 +166,7 @@ async function exercise(engine, profile, platform) {
         norwegian.on('pageerror', err => errors.push(err.message));
         await norwegian.goto(setup + '#nfc');
         assert.equal(await norwegian.getAttribute('html', 'lang'), 'nb');
-        assert.equal(await norwegian.textContent('#summary'), 'Registrer «Kaffe <&>» med en Event Hub-brikke.');
+        assert.equal(await norwegian.textContent('#summary'), 'Registrer «Kaffe <&>» med et Event Hub-merke.');
         assert.equal((await norwegian.textContent('#copy-link')).trim(), 'Kopier registreringslenke');
         await norwegian.click('#home');
         assert.equal(await norwegian.textContent('#summary'), 'Ett trykk på ikonet registrerer «Kaffe <&>».');

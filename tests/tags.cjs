@@ -1,6 +1,6 @@
 // Run with Playwright and its browsers installed, against the local dev server.
 const assert = require('node:assert/strict');
-const {randomUUID} = require('node:crypto');
+const {createHash, randomUUID} = require('node:crypto');
 const {chromium, webkit} = require('playwright');
 
 const base = process.argv[2] || 'http://127.0.0.1:8091';
@@ -88,6 +88,49 @@ async function exercise(engine) {
         await page.goto(base);
         assert.equal(await page.textContent('#list strong'), 'Kaffe ☕');
         assert(!(await page.innerText('body')).includes('/kaffe?'));
+        // The QR code holds the tag link with its name.
+        await page.click('#list .code');
+        await page.waitForSelector('#download[href^="blob:"]');
+        assert.equal(page.url(), tag + '/qr?name=Kaffe+%E2%98%95');
+        assert.equal(await page.getAttribute('#qr', 'aria-label'), 'Kaffe ☕. QR code with the tag link');
+        assert.equal(await page.getAttribute('#download', 'download'), 'Kaffe ☕.png');
+        assert(await page.evaluate(async link => {
+            const {qrCode} = await import('/qr.js');
+            const rows = qrCode(link);
+            const canvas = document.getElementById('qr');
+            const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+            const scale = canvas.width / (rows.length + 8);
+            // The name takes one line above the code. The icon and Event Hub are under it.
+            const top = Math.round(canvas.width * .115);
+            const colours = (from, to) => {
+                const found = new Set();
+                for (let i = from * canvas.width * 4; i < to * canvas.width * 4; i += 4) found.add(image.slice(i, i + 3).join());
+                return found;
+            };
+            // Read the middle of each module. Four light modules surround the code.
+            const dark = (x, y) => image[((top + Math.floor((y + 4.5) * scale)) * canvas.width + Math.floor((x + 4.5) * scale)) * 4] === 0;
+            return Number.isInteger(scale) && canvas.width >= 1000 && !dark(-1, -1) && !dark(rows.length, rows.length)
+                && rows.every((row, y) => row.every((on, x) => dark(x, y) === on))
+                && canvas.height === top + canvas.width + Math.round(canvas.width * .13) && colours(0, top).has('20,44,57')
+                && ['147,51,234', '20,44,57', '81,101,118'].every(colour => colours(top + canvas.width, canvas.height).has(colour));
+        }, copied.href));
+        // Both codes were read back with jsQR and are equal to those of Nayuki's QR Code generator.
+        const codes = await page.evaluate(async texts => {
+            const {qrCode} = await import('/qr.js');
+            return texts.map(text => qrCode(text).map(row => row.map(Number).join('')).join('\n'));
+        }, ['Event Hub', 'https://events.example.com/tag/28283490-6103-4b33-b4e7-fb188d82b61e?name=' + 'R%C3%B8d+'.repeat(20)]);
+        assert.deepEqual(codes.map(code => createHash('sha256').update(code).digest('hex')), [
+            'f753e4f04bce6699cbccb8ed0d2e3253be928bda05fb9bf64cd0a8e3b2ade9ba',
+            '192b1a2082a0fbc4669b0d15cf3606e6ed22bd22c0e4a0f9f064edbdad8b6eba',
+        ]);
+        // The editor links to the code for the name in the field, saved or not.
+        await page.goto(tag + '/edit');
+        await page.fill('#name', 'Te');
+        await page.click('#code-link');
+        await page.waitForURL(tag + '/qr?name=Te');
+        await page.waitForSelector('#qr[aria-label^="Te. "]');
+        await page.goto(base);
+        assert.equal(await page.textContent('#list strong'), 'Kaffe ☕');
         await page.click('#export');
         const backup = await page.inputValue('#copyText');
         assert.equal(JSON.parse(backup)[id].url, target);
@@ -131,6 +174,7 @@ async function exercise(engine) {
         await page.waitForSelector('#manager');
         assert.equal(await page.locator('#list li').count(), 2);
         assert.equal(await page.textContent('#list li:has-text("Gammel") small'), 'Invalid');
+        assert(await page.isHidden('#list li:has-text("Gammel") .code'));
         await page.click('#export');
         assert.equal(await page.inputValue('#copyText'), backup);
         await page.click('#close');
