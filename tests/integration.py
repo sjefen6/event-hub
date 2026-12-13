@@ -2,13 +2,65 @@
 import concurrent.futures
 import http.client
 import json
+import re
 import struct
 import subprocess
 import sys
 import uuid
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 ADDRESS = sys.argv[1]
+SPEC = json.loads((Path(__file__).resolve().parents[1] / "openapi.json").read_text(encoding="utf-8"))
+FORMATS = {"uuid": r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "date-time": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"}
+# The answers in openapi.json that the tests have received, as (path, method, status).
+described = set()
+
+
+def fits(schema, value):
+    """Whether a value fits a schema in openapi.json. Knows the keywords that the answers there use."""
+    if "$ref" in schema:
+        return fits(SPEC["components"]["schemas"][schema["$ref"].rsplit("/", 1)[1]], value)
+    if value is None:
+        return schema.get("nullable", False)
+    if "enum" in schema and value not in schema["enum"]:
+        return False
+    kind = schema["type"]
+    if kind == "object":
+        return (isinstance(value, dict) and set(schema["required"]) <= set(value) <= set(schema["properties"])
+                and all(fits(schema["properties"][name], item) for name, item in value.items()))
+    if kind == "array":
+        return isinstance(value, list) and all(fits(schema["items"], item) for item in value)
+    if kind == "integer":
+        return type(value) is int and value >= schema.get("minimum", value)
+    if kind == "boolean":
+        return type(value) is bool
+    pattern = schema.get("pattern") or FORMATS.get(schema.get("format"), ".*")
+    return isinstance(value, str) and re.fullmatch(pattern, value, re.S) is not None
+
+
+def check_described(method, path, status, answer):
+    """Fail when openapi.json does not describe this answer from the API."""
+    route = urlsplit(path).path
+    for template, operations in SPEC["paths"].items():
+        if re.fullmatch(re.sub(r"\{\w+\}", "[^/]+", template), route):
+            break
+    else:
+        return
+    method, status = method.lower(), str(status)
+    if method not in operations:
+        assert status == "405", (method, path, status)
+        return
+    responses = operations[method]["responses"]
+    assert status in responses, ("not in openapi.json", method, template, status)
+    response = responses[status]
+    if "$ref" in response:
+        response = SPEC["components"]["responses"][response["$ref"].rsplit("/", 1)[1]]
+    if "content" in response:
+        assert fits(response["content"]["application/json"]["schema"], answer), (method, template, status, answer)
+    else:
+        assert answer is None, (method, template, status, answer)
+    described.add((template, method, status))
 
 
 def request(path, method="GET", body=None, status=200, language=None):
@@ -26,6 +78,8 @@ def request(path, method="GET", body=None, status=200, language=None):
     if path.startswith(("/api/", "/app/", "/hook/")):
         assert "no-store" in response.getheader("Cache-Control", "")
         assert "Accept-Language" in response.getheader("Vary", "")
+    if path.startswith(("/api/", "/hook/")):
+        check_described(method, path, status, json.loads(raw) if raw else None)
     if status == 303:
         return response.getheader("Location")
     if not raw:
@@ -56,12 +110,15 @@ coffee = {"name": "Kaffe", "emoji": "☕", "background_color": "#fec78b"}
 home = request("/")
 assert "<h1>Event Hub</h1>" in home
 assert 'href="https://github.com/sjefen6/event-hub"' in home
+reference = "https://petstore.swagger.io/?url=https://raw.githubusercontent.com/sjefen6/event-hub/main/openapi.json"
+assert f'<a href="{reference}">API reference <svg' in home
+assert f'<a href="{reference}">API-referanse <svg' in request("/", language="nb")
 assert "/hook/" not in home and "/api/" not in home
 assert "My tags" in home and 'src="/tags.js"' in home
 request("/", "HEAD")
 request("/", "POST", status=405)
 request("/unknown", status=404)
-print("OK: public homepage and GitHub link")
+print("OK: public homepage with links to GitHub and the API reference")
 
 norwegian = "nb-NO,nb;q=0.9,en;q=0.8"
 for accepted in [None, "", "*", "de", "en-GB,en;q=0.9,nb;q=0.8", "nb;q=0,en", "nb;q=0.5,en;q=0.7", "nbx,english,en"]:
@@ -185,6 +242,14 @@ assert request(app + "/icon.png") == png
 request(url, "PATCH", {"emoji": "☕", "background_color": "#00FF00"})
 assert request(app + "/icon.png") != png
 print("OK: iOS setup, icon, manifest, single event, reload, edits and escaping")
+
+request(url, "PATCH", {}, 422)
+for method, target in [("POST", endpoints), ("PATCH", url)]:
+    assert request(target, method, status=415) == {"error": "Use application/json."}
+    assert request(target, method, {"name": "x" * 4096}, 413) == {"error": "The request is too large."}
+for method, target in [("GET", ""), ("PATCH", "/" + first["id"]), ("DELETE", "/" + first["id"])]:
+    request("/api/null/endpoints" + target, method, status=400)
+print("OK: empty changes, missing content type, large bodies and invalid user keys")
 
 for path in [hook, hook, second_hook]:
     result = request(path)
@@ -407,3 +472,9 @@ assert "✓ Recorded" in page and f'<a href="{lamp_app}">Repeat</a>' in page and
 assert request(lamp_url, "PATCH", {"toggle": "on-off"})["state"] is None
 assert request(lamp_hook)["state"] is True
 print("OK: start-stop toggles, changing the kind and turning the toggle off")
+
+documented = {(path, method, status) for path, operations in SPEC["paths"].items()
+              for method, operation in operations.items() if method != "parameters"
+              for status in operation["responses"]}
+assert described == documented, sorted(documented - described)
+print("OK: the API answers match openapi.json, and every answer described there occurs")
