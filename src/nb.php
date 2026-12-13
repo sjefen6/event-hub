@@ -24,6 +24,7 @@ return [
     'Tag linked' => 'Brikken er koblet',
     'The next scan of the tag opens {host}.' => 'Neste gang du skanner brikken, åpnes {host}.',
     'Try the tag' => 'Test brikken',
+    'Sending you on to {link} in {time}.' => 'Sender deg videre til {link} om {time}.',
     'Turn on JavaScript to use NFC tags.' => 'Slå på JavaScript for å bruke NFC-brikker.',
     'Copy the text manually' => 'Kopier teksten manuelt',
     'Done' => 'Ferdig',

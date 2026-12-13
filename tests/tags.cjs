@@ -50,12 +50,35 @@ async function exercise(engine) {
         assert.equal(copied.origin + copied.pathname, tag);
         assert.deepEqual([...copied.searchParams], [['name', 'Kaffe ☕']]);
         await page.click('#close');
+        // A link without a receipt is opened after a countdown.
         await page.click('#try');
-        await page.waitForURL(target);
+        await page.waitForSelector('#forward');
+        assert.equal(await page.textContent('#forward-title'), 'Kaffe ☕');
+        assert.equal(await page.textContent('#forward p'), 'Sending you on to example.org in 3 seconds.');
+        assert.equal(await page.getAttribute('#destination', 'href'), target);
+        assert.equal(requests, 0);
+        await page.waitForFunction(() => document.getElementById('countdown').textContent === '1 second');
+        await page.waitForURL(target, {timeout: 8000});
         assert.equal(requests, 1);
+        // The link opens the address at once, and the tag page leaves the history.
+        await page.goto(base);
         await page.goto(tag);
+        await page.click('#destination');
         await page.waitForURL(target);
         assert.equal(requests, 2);
+        await page.goBack();
+        await page.waitForURL(base + '/');
+        // Edit tag stops the countdown.
+        await page.goto(tag);
+        await page.click('#edit');
+        await page.waitForSelector('#pair');
+        assert.equal(page.url(), tag + '/edit');
+        assert.equal(await page.inputValue('#target'), target);
+        await page.waitForTimeout(3500);
+        assert.equal(page.url(), tag + '/edit');
+        assert.equal(requests, 2);
+        await page.goBack();
+        await page.waitForURL(base + '/');
 
         const other = await browser.newPage();
         await other.goto(tag);
@@ -94,6 +117,7 @@ async function exercise(engine) {
             assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         }
         await page.goto(base + '/tag/' + id.toUpperCase());
+        await page.click('#destination');
         await page.waitForURL(target);
         assert.equal(requests, 3);
 
@@ -146,6 +170,7 @@ async function exercise(engine) {
         await page.waitForSelector('#saved');
         assert.equal(requests, 3);
         await page.goto(red + '?name=Rød');
+        await page.click('#destination');
         await page.waitForURL(target);
         assert.equal(requests, 4);
         await page.goto(base);

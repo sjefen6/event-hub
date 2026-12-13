@@ -3,6 +3,8 @@ const norwegian = {
     'The tag points back to itself. Remove the link on the home page.': 'Brikken peker tilbake til seg selv. Fjern koblingen på forsiden.',
     'Edit tag': 'Rediger brikke',
     'Save changes': 'Lagre endringer',
+    '1 second': '1 sekund',
+    '{count} seconds': '{count} sekunder',
     'Tag link copied.': 'Brikkelenken er kopiert.',
     'Invalid link': 'Ugyldig lenke',
     'The tag was changed in another tab. Reload the page.': 'Brikken er endret i en annen fane. Last siden på nytt.',

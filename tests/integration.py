@@ -82,6 +82,9 @@ assert nfc_guide in tag
 assert nfc_guide.replace(".md", ".nb.md") in request(tag_path, language=norwegian)
 assert f'data-tag="{tag_id}"' in tag and "example.org" not in tag
 assert 'data-edit' not in tag
+assert 'Sending you on to <a id="destination"></a> in <span id="countdown"></span>.' in tag
+assert 'Sender deg videre til <a id="destination"></a> om <span id="countdown"></span>.' in request(tag_path, language=norwegian)
+assert f'<a id="edit" href="/tag/{tag_id}/edit">Edit tag</a>' in tag
 assert 'data-edit' in request(tag_path + "/edit")
 assert f'data-tag="{tag_id}"' in request("/tag/" + tag_id.upper() + "/")
 request(tag_path, "HEAD")
@@ -94,7 +97,7 @@ request("/tag/1/edit", status=400)
 request("/tag/a/b", status=404)
 assert "localStorage" in request("/tag-tools.js")
 request("/tags.js")
-assert "Brikkelenken er kopiert." in request("/language.js")
+assert "Brikkelenken er kopiert." in request("/language.js") and "{count} sekunder" in request("/language.js")
 request("/tags.css")
 print("OK: NFC setup route, tag IDs, HTTP methods and local assets")
 
