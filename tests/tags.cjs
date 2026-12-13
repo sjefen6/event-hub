@@ -183,6 +183,32 @@ async function exercise(engine) {
     }
 }
 
+async function colors(engine) {
+    const browser = await engine.launch();
+    try {
+        for (const colorScheme of ['light', 'dark']) {
+            const page = await browser.newPage({colorScheme});
+            await page.goto(tag);
+            await page.waitForSelector('#pair');
+            // Sum the colour channels: dark text on a light page, and the reverse in dark mode.
+            const [canvas, text, field] = await page.evaluate(() => ['html', 'h1', '#name'].map(selector => {
+                const style = getComputedStyle(document.querySelector(selector));
+                const color = selector === 'h1' ? style.color : style.backgroundColor;
+                return color.match(/\d+/g).slice(0, 3).reduce((sum, channel) => sum + +channel, 0);
+            }));
+            const dark = colorScheme === 'dark';
+            assert.equal(canvas < text, dark, colorScheme + ' page');
+            assert.equal(field < text, dark, colorScheme + ' field');
+        }
+        console.log(engine.name(), 'colour schemes OK');
+    } finally {
+        await browser.close();
+    }
+}
+
 (async () => {
-    for (const engine of [chromium, webkit]) await exercise(engine);
+    for (const engine of [chromium, webkit]) {
+        await exercise(engine);
+        await colors(engine);
+    }
 })();
