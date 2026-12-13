@@ -39,6 +39,8 @@ function describeEndpoint(array $row): array
         'name' => $row['name'],
         'emoji' => $row['emoji'],
         'background_color' => $row['background_color'],
+        'toggle' => $row['toggle'],
+        'state' => toggleState($row['toggle'], $row['state']),
         'webhook_url' => "$base/hook/$hook",
         'install_url' => "$base/app/$hook/add",
     ];
@@ -91,11 +93,12 @@ function webhook(string $hook, bool $app, ?string $page): never
             http_response_code(204);
             exit;
         }
-        $event = $store->record($hook, eventKey(false));
+        $event = $store->record($hook, eventKey(false), eventState());
         if ($event['deleted']) {
             throw new HttpError(410, t('The event has been deleted.'));
         }
-        jsonResponse(['ok' => true, 'key' => $event['key'], 'timestamp' => $event['timestamp']]);
+        unset($event['deleted']);
+        jsonResponse(['ok' => true] + $event);
     }
     allow($page === 'undo' ? 'POST' : 'GET');
     $store = new Store();
@@ -105,7 +108,7 @@ function webhook(string $hook, bool $app, ?string $page): never
     $tag = validUuid($tag) ? strtolower($tag) : null;
     $receipt = fn(string $key) => "Location: $path/done?key=$key" . ($tag === null ? '' : "&tag=$tag");
     if ($page === null) {
-        header($receipt($store->record($hook)['key']), true, 303);
+        header($receipt($store->record($hook, null, eventState())['key']), true, 303);
         exit;
     }
     if ($page === 'icon.png') {

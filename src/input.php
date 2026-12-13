@@ -9,6 +9,15 @@ final class HttpError extends RuntimeException
     }
 }
 
+// The kinds of toggle and their two states. A toggle starts with the first state.
+const TOGGLES = ['on-off' => ['on', 'off'], 'start-stop' => ['start', 'stop']];
+
+// The state if this kind of toggle has it, otherwise null.
+function toggleState(?string $toggle, ?string $state): ?string
+{
+    return in_array($state, TOGGLES[$toggle] ?? [], true) ? $state : null;
+}
+
 function uuid(): string
 {
     $bytes = random_bytes(16);
@@ -34,6 +43,16 @@ function eventKey(bool $required): ?string
         throw new HttpError(400, t('Invalid {key}.', ['key' => 'key']));
     }
     return strtolower($key);
+}
+
+// The state a client asks for on a toggle, or null to take the opposite of the current one.
+function eventState(): ?string
+{
+    $state = $_GET['state'] ?? null;
+    if ($state !== null && !is_string($state)) {
+        throw new HttpError(400, t('Invalid {key}.', ['key' => 'state']));
+    }
+    return $state;
 }
 
 function userHash(string $guid): string
@@ -62,15 +81,21 @@ function endpointInput(bool $partial): array
         throw new HttpError(413, t('The request is too large.'));
     }
     $data = json_decode($body, true, 8);
-    $fields = ['name', 'emoji', 'background_color'];
-    if (!is_array($data) || !$data || array_diff(array_keys($data), $fields)
-        || (!$partial && array_diff($fields, array_keys($data)))) {
-        throw new HttpError(422, t('Valid fields are name, emoji and background_color.'));
+    $required = ['name', 'emoji', 'background_color'];
+    if (!is_array($data) || !$data || array_diff(array_keys($data), [...$required, 'toggle'])
+        || (!$partial && array_diff($required, array_keys($data)))) {
+        throw new HttpError(422, t('Valid fields are name, emoji, background_color and toggle.'));
     }
-    foreach ($data as $value) {
+    if (isset($data['toggle']) && !(is_string($data['toggle']) && isset(TOGGLES[$data['toggle']]))) {
+        throw new HttpError(422, t('toggle must be on-off, start-stop or null.'));
+    }
+    foreach (array_diff_key($data, ['toggle' => null]) as $value) {
         if (!is_string($value)) {
-            throw new HttpError(422, t('All fields must be strings.'));
+            throw new HttpError(422, t('name, emoji and background_color must be strings.'));
         }
+    }
+    if (!$partial) {
+        $data += ['toggle' => null];
     }
     if (isset($data['name'])) {
         $data['name'] = preg_replace('/\A\s+|\s+\z/u', '', $data['name']);

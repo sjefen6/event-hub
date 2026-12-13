@@ -110,13 +110,30 @@ time { font-size: 2.6rem; font-weight: 600; font-variant-numeric: tabular-nums; 
     cursor: pointer;
 }
 .choices :is(a, button):hover { border-color: var(--focus); }
+a.same {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: 40px;
+    margin: .7rem auto 0;
+    padding: 0 1rem;
+    font-size: .88rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--field);
+    border: 1px solid var(--field-line);
+    border-radius: 2rem;
+    text-decoration: none;
+}
+a.same:hover { border-color: var(--focus); }
 a.tag {
-    display: inline-block;
-    margin-top: 1rem;
+    display: block;
+    width: fit-content;
+    margin: .6rem auto 0;
     padding: .7rem 1rem;
     color: var(--purple);
     font-weight: 600;
     text-decoration: none;
 }
 a.tag:hover { text-decoration: underline; text-underline-offset: .2em; }
-:is(a.tag, .choices a, .choices button):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+:is(a.tag, a.same, .choices a, .choices button):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

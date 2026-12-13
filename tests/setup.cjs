@@ -178,8 +178,38 @@ async function exercise(engine, profile, platform) {
             new Date(document.querySelector('time').dateTime).toLocaleDateString('nb-NO', {dateStyle: 'long'})]);
         assert.equal(shown, expected);
         assert.equal(await count(), 4);
+
+        // A toggle: the receipt names the state, and its buttons record the opposite or the same state.
+        const lamp = await (await fetch(api + '/endpoints', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: 'Lampe', emoji: '💡', background_color: '#ffd86b', toggle: 'on-off'}),
+        })).json();
+        const state = async () => (await (await fetch(api + '/endpoints')).json()).find(row => row.id === lamp.id).state;
+        await page.goto(base + new URL(lamp.install_url).pathname.slice(0, -4));
+        await page.waitForSelector('time');
+        assert.equal(await page.textContent('.success'), '✓ Switched on');
+        assert.deepEqual(await page.locator('.choices :is(a, button)').allTextContents(), ['Undo', 'Switch off']);
+        await page.click('.choices a');
+        await page.waitForSelector('.success:text-is("✓ Switched off")');
+        assert.equal(await state(), 'off');
+        const first = page.url();
+        await page.click('a.same');
+        await page.waitForURL(url => url.href !== first);
+        assert.equal(await page.textContent('.success'), '✓ Switched off');
+        await page.click('.choices button');
+        await page.waitForSelector('.deleted');
+        assert.deepEqual(await page.locator('.choices :is(a, button)').allTextContents(), ['Switch off', 'Switch on']);
+        assert.equal(await page.locator('a.same').count(), 0);
+        assert.equal(await state(), 'off');
+        await page.click('.choices a:text-is("Switch on")');
+        await page.waitForSelector('.success:text-is("✓ Switched on")');
+        assert.equal(await state(), 'on');
+        for (const width of [320, 390]) {
+            await page.setViewportSize({width, height: 760});
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
         assert.deepEqual(errors, []);
-        console.log('OK:', engine.name(), 'home screen, NFC and receipts');
+        console.log('OK:', engine.name(), 'home screen, NFC, receipts and toggles');
     } finally {
         await browser.close();
     }
