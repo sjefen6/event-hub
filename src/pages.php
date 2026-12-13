@@ -112,7 +112,7 @@ function copyFallback(): void
     <?php
 }
 
-function showPage(string $path, array $appearance, ?string $timestamp = null): never
+function showPage(string $path, array $appearance, ?string $timestamp = null, ?string $tag = null): never
 {
     $name = escape($appearance['name']);
     $color = escape($appearance['background_color']);
@@ -149,6 +149,9 @@ function showPage(string $path, array $appearance, ?string $timestamp = null): n
     <p class="success">✓ <?= t('Recorded') ?></p>
     <time datetime="<?= escape($timestamp) ?>"><?= escape(substr($timestamp, 11, 8)) ?> UTC</time>
     <p id="date"><?= escape(substr($timestamp, 0, 10)) ?></p>
+    <?php if ($tag !== null): ?>
+    <a class="tag" href="/tag/<?= $tag ?>/edit"><?= t('Edit tag') ?></a>
+    <?php endif ?>
 </main>
 <?php endif ?>
 </body>

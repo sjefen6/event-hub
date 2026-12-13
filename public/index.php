@@ -84,12 +84,15 @@ function webhook(string $hook, bool $app, ?string $page): never
     $hook = strtolower($hook);
     $store = new Store();
     $path = "/app/$hook";
+    // A tag link names its tag, so that the receipt can link back to it.
+    $tag = $_GET['tag'] ?? null;
+    $tag = validUuid($tag) ? strtolower($tag) : null;
     if ($page === null) {
         $timestamp = $store->record($hook);
         if (!$app) {
             jsonResponse(['ok' => true, 'timestamp' => $timestamp]);
         }
-        header("Location: $path/done?t=" . rawurlencode($timestamp), true, 303);
+        header("Location: $path/done?t=" . rawurlencode($timestamp) . ($tag === null ? '' : "&tag=$tag"), true, 303);
         exit;
     }
     if ($page === 'icon.png') {
@@ -121,7 +124,7 @@ function webhook(string $hook, bool $app, ?string $page): never
     if (!is_string($time) || !preg_match('/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\z/', $time)) {
         throw new HttpError(400, t('The receipt is missing its time.'));
     }
-    showPage($path, $appearance, $time);
+    showPage($path, $appearance, $time, $tag);
 }
 
 $path = explode('?', $_SERVER['REQUEST_URI'], 2)[0];
