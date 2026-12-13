@@ -3,8 +3,10 @@ import {
     parseTags, readTags, serialize, save, resetFeedback, run, copy,
 } from './tag-tools.js';
 import {t} from './language.js';
+import {qrCode} from './qr.js';
 
 const pair = byId('pair');
+const code = byId('code');
 
 function openTag() {
     const id = pair.dataset.tag;
@@ -34,8 +36,12 @@ function openTag() {
         byId('title').textContent = t('Edit tag');
         byId('connect').querySelector('button').textContent = t('Save changes');
     }
-    pair.hidden = byId('address').hidden = false;
+    pair.hidden = byId('share').hidden = false;
     byId('address').onclick = () => copy(tagLink(id, name.value.trim()), t('Tag link copied.'));
+    // The code carries the name in the field, saved or not.
+    const linkCode = () => byId('code-link').href = tagLink(id, name.value.trim(), '/qr');
+    name.oninput = linkCode;
+    linkCode();
     byId('connect').onsubmit = event => {
         event.preventDefault();
         run(() => {
@@ -100,6 +106,78 @@ function forward(url, name) {
     byId('forward').hidden = false;
 }
 
+// Draw an image with the name, the tag link as a QR code, and where it belongs. It also suits printing.
+async function showCode() {
+    const name = (new URLSearchParams(location.search).get('name') ?? '').trim().slice(0, 80);
+    const rows = qrCode(tagLink(code.dataset.tag, name));
+    const quiet = 4;
+    const scale = Math.ceil(1000 / (rows.length + quiet * 2));
+    const side = (rows.length + quiet * 2) * scale;
+    const unit = side / 100;
+    const canvas = byId('qr');
+    const context = canvas.getContext('2d');
+    const font = (weight, size) => `${weight} ${size * unit}px ${getComputedStyle(canvas).fontFamily}`;
+    canvas.width = side;
+
+    // Break the name into lines that are no wider than the code.
+    const lines = [];
+    context.font = font(700, 5.6);
+    for (const word of name ? name.split(/\s+/) : []) {
+        const longer = lines.at(-1) + ' ' + word;
+        if (lines.length && context.measureText(longer).width <= 88 * unit) lines[lines.length - 1] = longer;
+        else lines.push(word);
+    }
+    const top = Math.round(lines.length ? (4 + 7.5 * lines.length) * unit : 0);
+    // Changing the size also clears the canvas and its settings.
+    canvas.height = top + side + Math.round(13 * unit);
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.font = font(700, 5.6);
+    context.fillStyle = '#142c39';
+    context.textBaseline = 'middle';
+    context.textAlign = 'center';
+    // A word that is too long for a line is drawn narrower.
+    lines.forEach((line, i) => context.fillText(line, side / 2, (7.75 + 7.5 * i) * unit, 88 * unit));
+    context.fillStyle = 'black';
+    rows.forEach((row, y) => row.forEach((dark, x) => {
+        if (dark) context.fillRect((x + quiet) * scale, top + (y + quiet) * scale, scale, scale);
+    }));
+    if (name) canvas.setAttribute('aria-label', name + '. ' + canvas.getAttribute('aria-label'));
+    byId('print').onclick = () => print();
+    code.hidden = false;
+
+    // Under the code: the icon, Event Hub and the host.
+    const icon = new Image();
+    await new Promise(resolve => {
+        icon.onload = icon.onerror = resolve;
+        icon.src = '/icon.svg';
+    });
+    const height = 6.4 * unit;
+    const gap = 1.8 * unit;
+    const texts = [[600, '#142c39', 'Event Hub'], [400, '#516576', location.host]].map(([weight, color, text]) => {
+        context.font = font(weight, 4.4);
+        return {font: context.font, color, text, width: context.measureText(text).width};
+    });
+    const width = texts.reduce((sum, part) => sum + gap + part.width, height);
+    // A long host makes the line smaller instead of wider than the code.
+    const fit = Math.min(1, 88 * unit / width);
+    context.translate(side / 2, top + side + 5 * unit);
+    context.scale(fit, fit);
+    let x = -width / 2;
+    if (icon.naturalWidth) context.drawImage(icon, x, -height / 2, height, height);
+    x += height;
+    context.textAlign = 'left';
+    for (const part of texts) {
+        context.font = part.font;
+        context.fillStyle = part.color;
+        context.fillText(part.text, x + gap, 0);
+        x += gap + part.width;
+    }
+    const download = byId('download');
+    download.download = (name || t('QR code')) + '.png';
+    canvas.toBlob(image => download.href = URL.createObjectURL(image));
+}
+
 function renderTags() {
     const tags = readTags();
     byId('manager').hidden = false;
@@ -114,6 +192,7 @@ function renderTags() {
         row.querySelector('strong').textContent = label;
         const detail = row.querySelector('small');
         const address = row.querySelector('.address');
+        const qr = row.querySelector('.code');
         if (uuidV4.test(id)) {
             edit.href = tagLink(id) + '/edit';
             edit.setAttribute('aria-label', url ? t('Edit {tag}', {tag: label}) : t('Add a link to {tag}', {tag: label}));
@@ -127,9 +206,11 @@ function renderTags() {
             detail.classList.toggle('unlinked', !url);
             address.setAttribute('aria-label', t('Copy the tag link for {tag}', {tag: label}));
             address.onclick = () => copy(tagLink(id, name), t('Tag link copied.'));
+            qr.href = tagLink(id, name, '/qr');
+            qr.setAttribute('aria-label', t('Show the QR code for {tag}', {tag: label}));
         } else {
             detail.textContent = t('Invalid');
-            address.hidden = true;
+            address.hidden = qr.hidden = true;
         }
         const remove = row.querySelector('.delete');
         remove.setAttribute('aria-label', t('Delete the tag {tag}', {tag: label}));
@@ -199,7 +280,9 @@ function manageTags() {
     renderTags();
 }
 
-if (pair && document.prerendering) {
+if (code) {
+    showCode();
+} else if (pair && document.prerendering) {
     document.addEventListener('prerenderingchange', () => run(openTag), {once: true});
 } else {
     run(pair ? openTag : manageTags);

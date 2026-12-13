@@ -6,8 +6,9 @@ const notice = byId('notice');
 const error = byId('error');
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function tagLink(id, name = '') {
-    const link = new URL('/tag/' + encodeURIComponent(id), location.origin);
+// The address written to a tag. Its pages, such as '/qr', take the same name.
+function tagLink(id, name = '', page = '') {
+    const link = new URL('/tag/' + encodeURIComponent(id) + page, location.origin);
     if (name) link.searchParams.set('name', name);
     return link.href;
 }
