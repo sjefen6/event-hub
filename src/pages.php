@@ -88,6 +88,11 @@ function showHome(?string $tag = null, bool $edit = false): never
         <a id="try" class="primary" href="/tag/<?= rawurlencode($tag) ?>"><?= t('Try the tag') ?></a>
         <a href="/"><?= t('My NFC tags') ?></a>
     </div>
+    <div id="forward" hidden>
+        <h1 id="forward-title"><?= t('NFC tag') ?></h1>
+        <p><?= t('Sending you on to {link} in {time}.', ['link' => '<a id="destination"></a>', 'time' => '<span id="countdown"></span>']) ?></p>
+        <a id="edit" href="/tag/<?= rawurlencode($tag) ?>/edit"><?= t('Edit tag') ?></a>
+    </div>
     <p id="notice" role="status"></p>
     <button id="address" hidden><?= t('Copy tag link') ?></button>
     <noscript><?= t('Turn on JavaScript to use NFC tags.') ?></noscript>

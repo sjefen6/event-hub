@@ -15,10 +15,14 @@ function openTag() {
             error.textContent = t('The tag points back to itself. Remove the link on the home page.');
             return;
         }
-        // Name the tag for a button here, so that the receipt can link back to it.
         const url = new URL(saved.url);
-        if (url.origin === location.origin && /^\/app\/[^/]+$/.test(url.pathname)) url.searchParams.set('tag', id);
-        location.replace(url);
+        if (url.origin === location.origin && /^\/app\/[^/]+$/.test(url.pathname)) {
+            // Name the tag for a button here, so that the receipt can link back to it.
+            url.searchParams.set('tag', id);
+            location.replace(url);
+        } else {
+            forward(url, saved.name);
+        }
         return;
     }
     const name = byId('name');
@@ -65,6 +69,35 @@ function openTag() {
             byId('try').focus();
         });
     };
+}
+
+// Other links have no receipt. Wait a few seconds, so that the tag can still be edited.
+function forward(url, name) {
+    const link = byId('destination');
+    link.textContent = url.host;
+    link.href = url;
+    if (name) byId('forward-title').textContent = name;
+    let seconds = 3;
+    let timer;
+    const tick = () => {
+        if (seconds === 0) {
+            location.replace(url);
+            return;
+        }
+        byId('countdown').textContent = seconds === 1 ? t('1 second') : t('{count} seconds', {count: seconds});
+        seconds--;
+        timer = setTimeout(tick, 1000);
+    };
+    // Leave by replacing this page. If it stayed in the history, Back would send the reader on again.
+    for (const choice of [link, byId('edit')]) {
+        choice.onclick = event => {
+            event.preventDefault();
+            clearTimeout(timer);
+            location.replace(choice.href);
+        };
+    }
+    tick();
+    byId('forward').hidden = false;
 }
 
 function renderTags() {

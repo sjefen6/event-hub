@@ -124,6 +124,7 @@ async function exercise(engine, profile, platform) {
         await page.waitForSelector('#saved');
         // The webhook address is an API call: the tag opens it as is, without a receipt.
         await page.goto(existing);
+        await page.click('#destination');
         await page.waitForURL(webhook);
         assert.equal(JSON.parse(await page.innerText('body')).ok, true);
         assert.equal(await count(), 3);

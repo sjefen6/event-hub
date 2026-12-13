@@ -309,6 +309,11 @@ The target address is not part of the tag link.
 3. The next scan opens the target address if you have entered one. Otherwise
    it opens the editor. A scan never overwrites the name you have saved.
 
+A button on this Event Hub opens at once, and its receipt has the **Edit
+tag** link. Any other address opens after a three-second countdown. During
+the countdown you can tap the address to open it at once, or choose **Edit
+tag** to stay and change the tag.
+
 Saving and editing record no event. You can also open `/tag/{uuid}/edit`
 directly to change a tag without opening the target address.
 
