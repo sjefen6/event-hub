@@ -88,6 +88,12 @@ async function exercise(engine, profile, platform) {
         assert.equal(await count(), 1);
         await page.reload();
         assert.equal(await count(), 1);
+        await page.click('a.tag');
+        await page.waitForSelector('#pair');
+        assert.equal(page.url(), tag.split('?')[0] + '/edit');
+        assert.equal(await page.inputValue('#name'), 'Rød');
+        assert.equal(await page.inputValue('#target'), app);
+        assert.equal(await count(), 1);
         await page.goto(existing);
         await page.waitForSelector('time');
         assert.equal(await count(), 2);
@@ -98,9 +104,15 @@ async function exercise(engine, profile, platform) {
             body: JSON.stringify({name: 'Te', emoji: '🍵', background_color: '#cfe8cf'}),
         })).json();
         await page.goto(existing + '/edit');
-        await page.fill('#target', base + new URL(tea.webhook_url).pathname.toUpperCase().replace('/HOOK/', '/hook/'));
+        const webhook = base + new URL(tea.webhook_url).pathname.toUpperCase().replace('/HOOK/', '/hook/');
+        await page.fill('#target', webhook);
         await page.click('#connect button');
         await page.waitForSelector('#saved');
+        // The webhook address is an API call: the tag opens it as is, without a receipt.
+        await page.goto(existing);
+        await page.waitForURL(webhook);
+        assert.equal(JSON.parse(await page.innerText('body')).ok, true);
+        assert.equal(await count(), 3);
         await page.goto(base);
         await page.waitForSelector('#list li:has-text("Gul") small:text-is("🍵 Te")');
         await page.waitForSelector('#list li:has-text("Rød") small:text-is("☕ Kaffe <&>")');
@@ -108,7 +120,7 @@ async function exercise(engine, profile, platform) {
         await page.waitForFunction(() => document.querySelector('#tag option:last-child').text === '⚠️ Gul · 🍵 Te');
         await page.selectOption('#tag', id);
         assert.equal(await page.textContent('#link-button'), 'Replace the tag’s link');
-        assert.equal(await count(), 2);
+        assert.equal(await count(), 3);
 
         await page.goto(existing + '/edit');
         await page.fill('#target', 'example.org');
@@ -132,7 +144,7 @@ async function exercise(engine, profile, platform) {
         await page.goto(existing + '/edit');
         await page.waitForSelector('#pair');
         assert.equal(await page.inputValue('#target'), app);
-        assert.equal(await count(), 2);
+        assert.equal(await count(), 3);
 
         // A browser that prefers Norwegian gets the same pages in Norwegian.
         const norwegian = await browser.newPage({...devices[profile], locale: 'nb-NO'});
@@ -146,10 +158,11 @@ async function exercise(engine, profile, platform) {
         await norwegian.goto(app);
         await norwegian.waitForSelector('time');
         assert.equal(await norwegian.textContent('.success'), '✓ Registrert');
+        assert.equal(await norwegian.locator('a.tag').count(), 0);
         const [shown, expected] = await norwegian.evaluate(() => [document.getElementById('date').textContent,
             new Date(document.querySelector('time').dateTime).toLocaleDateString('nb-NO', {dateStyle: 'long'})]);
         assert.equal(shown, expected);
-        assert.equal(await count(), 3);
+        assert.equal(await count(), 4);
         assert.deepEqual(errors, []);
         console.log('OK:', engine.name(), 'home screen, NFC and receipts');
     } finally {

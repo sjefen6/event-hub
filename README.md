@@ -247,7 +247,8 @@ Open `install_url` and choose **NFC tag** on iPhone or Android.
   want to use, paste the link on the phone and save.
 
 The event link is secret and is stored in the browser. The next time you
-open the tag link, the event is recorded and you get a receipt.
+open the tag link, the event is recorded and you get a receipt. Choose
+**Edit tag** on the receipt to rename the tag or change its link.
 
 On Android the link opens directly when the phone is unlocked. iPhone shows
 a notification that you tap to open the link.

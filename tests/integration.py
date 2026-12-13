@@ -229,3 +229,16 @@ request(second_hook)
 assert sql(expired) == "0"
 assert events(after_id=125)["next_after_id"] == 126
 print("OK: bounded cleanup on reads and webhooks, expired rows never returned")
+
+second_app = urlsplit(second["install_url"]).path.removesuffix("/add")
+receipt = request(second_app + "?tag=" + tag_id.upper(), status=303)
+assert receipt.endswith("&tag=" + tag_id)
+assert f'href="/tag/{tag_id}/edit">Edit tag<' in request(receipt)
+assert f'href="/tag/{tag_id}/edit">Rediger brikke<' in request(receipt, language=norwegian)
+plain = receipt.removesuffix("&tag=" + tag_id)
+for ignored in ["", "&tag=1", "&tag[]=" + tag_id, "&tag=" + str(uuid.uuid1()), "&tag=%22%3E%3Cscript%3E"]:
+    assert "/tag/" not in request(plain + ignored)
+assert "tag" not in request(second_app + "?tag=1", status=303)
+assert set(request(second_hook + "?tag=" + tag_id)) == {"ok", "timestamp"}
+assert events(after_id=126)["next_after_id"] == 129
+print("OK: receipts link back to the scanned tag and ignore invalid tag IDs")

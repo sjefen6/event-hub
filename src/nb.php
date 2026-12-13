@@ -28,6 +28,7 @@ return [
     'Copy the text manually' => 'Kopier teksten manuelt',
     'Done' => 'Ferdig',
     'Recorded' => 'Registrert',
+    'Edit tag' => 'Rediger brikke',
     'Go to the home page' => 'Til forsiden',
 
     // Button setup

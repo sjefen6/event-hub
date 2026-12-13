@@ -15,7 +15,10 @@ function openTag() {
             error.textContent = t('The tag points back to itself. Remove the link on the home page.');
             return;
         }
-        location.replace(saved.url);
+        // Name the tag for a button here, so that the receipt can link back to it.
+        const url = new URL(saved.url);
+        if (url.origin === location.origin && /^\/app\/[^/]+$/.test(url.pathname)) url.searchParams.set('tag', id);
+        location.replace(url);
         return;
     }
     const name = byId('name');
