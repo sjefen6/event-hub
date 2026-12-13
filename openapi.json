@@ -1,0 +1,552 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Event Hub",
+    "version": "1.0.0",
+    "description": "Record events with a webhook and fetch them again.\n\nThere are no accounts and no headers to send. The keys are part of the address:\n\n- `userGuid` is a UUID v4 that you generate yourself and keep secret. It gives access to all of the user's buttons and events. The first successful `POST /endpoints` creates the user.\n- Each button gets a `webhook_url` with its own key. That key can record events on the button and delete single events, and gives no access to the history.\n\nErrors have the form `{\"error\": \"Error message\"}`. The message is in English, or in Norwegian Bokmål when `Accept-Language` ranks Norwegian above English. A method that a path does not support returns `405` with an `Allow` header.\n\nEvent Hub sends no CORS headers, so **Try it out** on a page from another origin cannot reach an installation. Use curl or your own client."
+  },
+  "externalDocs": {
+    "description": "Installation, examples and synchronization in the README",
+    "url": "https://github.com/sjefen6/event-hub#readme"
+  },
+  "servers": [
+    {
+      "url": "{address}",
+      "description": "Your Event Hub installation",
+      "variables": {
+        "address": {
+          "default": "http://localhost:8091",
+          "description": "The address of the installation, without a slash at the end."
+        }
+      }
+    }
+  ],
+  "security": [],
+  "tags": [
+    {
+      "name": "Buttons",
+      "description": "A button is an endpoint that events are recorded on. Manage the buttons with the user GUID."
+    },
+    {
+      "name": "Events",
+      "description": "Fetch the user's events. Events expire after three calendar months in UTC."
+    },
+    {
+      "name": "Webhook",
+      "description": "Record and delete events with the `webhook_url` of a button."
+    }
+  ],
+  "paths": {
+    "/api/{userGuid}/endpoints": {
+      "parameters": [
+        {"$ref": "#/components/parameters/userGuid"}
+      ],
+      "get": {
+        "tags": ["Buttons"],
+        "operationId": "listEndpoints",
+        "summary": "List the buttons and their links",
+        "responses": {
+          "200": {
+            "description": "The user's buttons, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {"$ref": "#/components/schemas/Endpoint"}
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidUserGuid"},
+          "404": {"$ref": "#/components/responses/UnknownUser"}
+        }
+      },
+      "post": {
+        "tags": ["Buttons"],
+        "operationId": "createEndpoint",
+        "summary": "Create a button",
+        "description": "The server generates one UUID v4 for the button and another for its webhook. It creates the user on the first successful call.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {"$ref": "#/components/schemas/EndpointFields"},
+                  {"required": ["name", "emoji", "background_color"]}
+                ]
+              },
+              "example": {"name": "Coffee", "emoji": "☕", "background_color": "#FEC78B"}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new button.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Endpoint"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidUserGuid"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/NotJson"},
+          "422": {"$ref": "#/components/responses/InvalidFields"}
+        }
+      }
+    },
+    "/api/{userGuid}/endpoints/{endpointId}": {
+      "parameters": [
+        {"$ref": "#/components/parameters/userGuid"},
+        {
+          "name": "endpointId",
+          "in": "path",
+          "required": true,
+          "description": "The `id` of the button.",
+          "schema": {"type": "string", "format": "uuid"}
+        }
+      ],
+      "patch": {
+        "tags": ["Buttons"],
+        "operationId": "updateEndpoint",
+        "summary": "Update one or more fields of a button",
+        "description": "The links are kept. The icon is drawn again when the emoji or the color changes. Changing `toggle` keeps the events and their states.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/EndpointFields"},
+              "example": {"name": "Espresso"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The button after the change.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Endpoint"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidUserGuid"},
+          "404": {"$ref": "#/components/responses/UnknownButton"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/NotJson"},
+          "422": {"$ref": "#/components/responses/InvalidFields"}
+        }
+      },
+      "delete": {
+        "tags": ["Buttons"],
+        "operationId": "deleteEndpoint",
+        "summary": "Delete a button and its whole history",
+        "description": "The deletion is permanent. The button's links stop working.",
+        "responses": {
+          "204": {"description": "The button and its events are deleted."},
+          "400": {"$ref": "#/components/responses/InvalidUserGuid"},
+          "404": {"$ref": "#/components/responses/UnknownButton"}
+        }
+      }
+    },
+    "/api/{userGuid}/events": {
+      "parameters": [
+        {"$ref": "#/components/parameters/userGuid"}
+      ],
+      "get": {
+        "tags": ["Events"],
+        "operationId": "listEvents",
+        "summary": "Fetch events in ascending ID order",
+        "description": "The filters can be combined. To synchronize, save `next_after_id` and send it as `after_id` in the next call. Continue at once while `has_more` is true.\n\nDeleted and expired events are left out, and a client is not told when an event it has fetched is deleted later. Fetch the period again with `from` and `to` to find out what is left.",
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "query",
+            "description": "Only events on the button with this `id`.",
+            "schema": {"type": "string", "format": "uuid"}
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "From the given time, inclusive. The time must have seconds and a time zone, `Z` or an offset such as `+01:00`.",
+            "schema": {"type": "string", "format": "date-time"},
+            "example": "2026-12-01T00:00:00+01:00"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Up to the given time, exclusive. Same form as `from`, and later than `from`.",
+            "schema": {"type": "string", "format": "date-time"},
+            "example": "2027-01-01T00:00:00+01:00"
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "description": "Only events with a higher ID.",
+            "schema": {"type": "integer", "minimum": 0, "default": 0}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The highest number of events to return.",
+            "schema": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of events.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/EventPage"}
+              }
+            }
+          },
+          "400": {
+            "description": "The user GUID or a filter is invalid, or the filter is unknown.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Error"}
+              }
+            }
+          },
+          "404": {"$ref": "#/components/responses/UnknownUser"}
+        }
+      }
+    },
+    "/hook/{hookGuid}": {
+      "parameters": [
+        {
+          "name": "hookGuid",
+          "in": "path",
+          "required": true,
+          "description": "The key of the button's webhook, from `webhook_url`.",
+          "schema": {"type": "string", "format": "uuid"}
+        }
+      ],
+      "get": {
+        "tags": ["Webhook"],
+        "operationId": "recordEvent",
+        "summary": "Record an event",
+        "description": "Every call without a key counts, including repeated calls in the same millisecond. The server stores the time of receipt in UTC.\n\nOn a toggle, a call without `state` records the opposite of the button's current state. A toggle without a state starts with `true`.",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "description": "Your own UUID v4 for the event. A repeated call with the same key on the same button records nothing and returns the first response again, so a client can retry safely. Without a key the server generates one.",
+            "schema": {"type": "string", "format": "uuid"}
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The state to record on a toggle. It need not differ from the current state.",
+            "schema": {"type": "boolean"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recorded event, or the event that already has the key.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Recorded"}
+              }
+            }
+          },
+          "400": {
+            "description": "The key or the state is invalid, or the button is not a toggle and the call has a state.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Error"}
+              }
+            }
+          },
+          "404": {"$ref": "#/components/responses/UnknownWebhook"},
+          "410": {
+            "description": "The event with this key is deleted. The key stays taken until the event expires.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Error"}
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Webhook"],
+        "operationId": "deleteEvent",
+        "summary": "Delete an event",
+        "description": "A deleted event disappears from the API at once. On a toggle, the button's state moves back to the event before it.",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "description": "The key of the event, from the response that recorded it.",
+            "schema": {"type": "string", "format": "uuid"}
+          }
+        ],
+        "responses": {
+          "204": {"description": "The event is deleted. A repeated call returns the same."},
+          "400": {
+            "description": "The key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Error"}
+              }
+            }
+          },
+          "404": {
+            "description": "The webhook is unknown, or the button has no event with this key.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Error"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "userGuid": {
+        "name": "userGuid",
+        "in": "path",
+        "required": true,
+        "description": "The user's secret key: a random UUID v4 that the client generates. Treat it as a password.",
+        "schema": {"type": "string", "format": "uuid"}
+      }
+    },
+    "responses": {
+      "InvalidUserGuid": {
+        "description": "The user GUID is not a UUID v4, or it is too simple to be random.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      },
+      "UnknownUser": {
+        "description": "The user is unknown. A user exists from its first button.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      },
+      "UnknownButton": {
+        "description": "The user is unknown, or the user has no button with this ID.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      },
+      "UnknownWebhook": {
+        "description": "The webhook is unknown. The button may have been deleted.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "The body is larger than 4096 bytes.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      },
+      "NotJson": {
+        "description": "`Content-Type` is not `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      },
+      "InvalidFields": {
+        "description": "A field is missing, unknown or invalid, or the icon set lacks the emoji.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Toggle": {
+        "type": "string",
+        "nullable": true,
+        "enum": ["on-off", "start-stop", null],
+        "description": "The kind of toggle, or `null` for a button whose events have no state. The kind only decides the words on the pages: for `on-off`, true is on and false is off. For `start-stop`, true is started and false is stopped."
+      },
+      "EndpointFields": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Leading and trailing whitespace is removed."
+          },
+          "emoji": {
+            "type": "string",
+            "description": "A single emoji that the bundled Twemoji set can show."
+          },
+          "background_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "The background of the icon, as a hexadecimal RGB color."
+          },
+          "toggle": {"$ref": "#/components/schemas/Toggle"}
+        }
+      },
+      "Endpoint": {
+        "type": "object",
+        "required": ["id", "name", "emoji", "background_color", "toggle", "state", "webhook_url", "install_url"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifies the button in the API. It gives no access alone."
+          },
+          "name": {"type": "string"},
+          "emoji": {"type": "string"},
+          "background_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-F]{6}$"
+          },
+          "toggle": {"$ref": "#/components/schemas/Toggle"},
+          "state": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The state of the latest event on a toggle. It is `null` when the button is not a toggle or has no event left."
+          },
+          "webhook_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The address that records an event. It contains the key of the webhook."
+          },
+          "install_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "A page for the phone that adds the button to the Home Screen or links it to a tag."
+          }
+        },
+        "example": {
+          "id": "0b0f4a0e-2a55-4d6f-9d3c-5f6d2b7c8a91",
+          "name": "Coffee",
+          "emoji": "☕",
+          "background_color": "#FEC78B",
+          "toggle": null,
+          "state": null,
+          "webhook_url": "http://localhost:8091/hook/7c1e9f2a-4b3d-4c8e-a1f6-9d2b3c4e5f60",
+          "install_url": "http://localhost:8091/app/7c1e9f2a-4b3d-4c8e-a1f6-9d2b3c4e5f60/add"
+        }
+      },
+      "Recorded": {
+        "type": "object",
+        "required": ["ok", "key", "state", "timestamp"],
+        "properties": {
+          "ok": {"type": "boolean", "enum": [true]},
+          "key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifies the event on this button."
+          },
+          "state": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The state of the event on a toggle, and `null` on other buttons."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time of receipt in UTC with milliseconds."
+          }
+        },
+        "example": {
+          "ok": true,
+          "key": "3f2b8c1d-6e4a-4f7b-8c9d-0a1b2c3d4e5f",
+          "state": null,
+          "timestamp": "2026-12-12T12:44:58.321Z"
+        }
+      },
+      "Event": {
+        "type": "object",
+        "required": ["id", "endpoint_id", "key", "state", "timestamp"],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "A serial number per user. Deletion and expiry can leave gaps."
+          },
+          "endpoint_id": {"type": "string", "format": "uuid"},
+          "key": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The key from the webhook call, or `null` for events recorded before keys were introduced."
+          },
+          "state": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The state of the event on a toggle, otherwise `null`. It never changes."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time of receipt in UTC with milliseconds."
+          }
+        }
+      },
+      "EventPage": {
+        "type": "object",
+        "required": ["server_time", "events", "next_after_id", "has_more"],
+        "properties": {
+          "server_time": {"type": "string", "format": "date-time"},
+          "events": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Event"}
+          },
+          "next_after_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The ID of the last event in the page. An empty page repeats the `after_id` of the call."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Whether more events match after this page."
+          }
+        },
+        "example": {
+          "server_time": "2026-12-12T12:45:00.123Z",
+          "events": [
+            {
+              "id": 1843,
+              "endpoint_id": "0b0f4a0e-2a55-4d6f-9d3c-5f6d2b7c8a91",
+              "key": "3f2b8c1d-6e4a-4f7b-8c9d-0a1b2c3d4e5f",
+              "state": null,
+              "timestamp": "2026-12-12T12:44:58.321Z"
+            }
+          ],
+          "next_after_id": 1843,
+          "has_more": false
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {"type": "string"}
+        },
+        "example": {"error": "Not found."}
+      }
+    }
+  }
+}

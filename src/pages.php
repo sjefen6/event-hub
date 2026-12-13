@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// Swagger UI on swagger.io, showing openapi.json from GitHub.
+const API_REFERENCE = 'https://petstore.swagger.io/?url=https://raw.githubusercontent.com/sjefen6/event-hub/main/openapi.json';
+
 function nfcGuideUrl(): string
 {
     return 'https://github.com/sjefen6/event-hub/blob/main/nfc/README' . (language() === 'nb' ? '.nb.md' : '.md');
@@ -52,7 +55,10 @@ function showHome(?string $tag = null, ?string $view = null): never
         </form>
         <p id="notice" role="status"></p>
     </section>
-    <a class="github" href="https://github.com/sjefen6/event-hub"><?= t('View on GitHub') ?> <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <nav class="links">
+        <a href="https://github.com/sjefen6/event-hub"><?= t('View on GitHub') ?> <?php externalIcon() ?></a>
+        <a href="<?= API_REFERENCE ?>"><?= t('API reference') ?> <?php externalIcon() ?></a>
+    </nav>
     <template id="row">
         <li>
             <a class="edit"><strong></strong><small></small></a>
@@ -119,6 +125,11 @@ function showHome(?string $tag = null, ?string $view = null): never
 </html>
     <?php
     exit;
+}
+
+function externalIcon(): void
+{
+    ?><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg><?php
 }
 
 function qrIcon(): void

@@ -13,6 +13,7 @@ return [
     'Paste copied tags' => 'Lim inn kopierte koblinger',
     'Import tags' => 'Importer koblinger',
     'View on GitHub' => 'Se på GitHub',
+    'API reference' => 'API-referanse',
     'Copy tag link' => 'Kopier merkelenke',
     'Show QR code' => 'Vis QR-kode',
     'Delete' => 'Slett',

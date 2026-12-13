@@ -147,9 +147,9 @@ After an upgrade that changes the tables, update an existing data volume
 with `docker compose exec web php /var/www/install.php`.
 
 PHP and Apache listen on `127.0.0.1:8091`. MariaDB is only reachable inside
-the Compose network. The home page at `/` links to GitHub. The first API call
-is usually to create a button. Use `docker compose down` to stop the service
-and keep the data.
+the Compose network. The home page at `/` links to GitHub and to the API
+reference. The first API call is usually to create a button. Use
+`docker compose down` to stop the service and keep the data.
 
 | Variable in `.env` | Meaning |
 | --- | --- |
@@ -405,6 +405,12 @@ An unknown user, button or webhook returns `404`. An invalid user GUID or
 filter returns `400`. Invalid fields return `422`. API errors have the form
 `{"error":"Error message"}`.
 
+[openapi.json](openapi.json) describes the API and the webhook in OpenAPI
+3.0, with every field and status code.
+[Read it in Swagger UI](https://petstore.swagger.io/?url=https://raw.githubusercontent.com/sjefen6/event-hub/main/openapi.json).
+The page is hosted by swagger.io and fetches the file from GitHub. It cannot
+call your Event Hub, because the service sends no CORS headers.
+
 ### Fetch events
 
 ```sh
@@ -517,7 +523,8 @@ host.
 The tests create a separate Compose project on a free port and remove it
 afterwards. They cover, among other things, access, validation, both
 languages, the iPhone routes, concurrent webhooks, filtering, pagination,
-expiry and deletion.
+expiry and deletion. They compare every API answer with `openapi.json`, and
+fail when the file describes an answer that no test receives.
 
 With Node.js, Playwright, Chromium and WebKit installed you can also run
 `BROWSER_TESTS=1 ./tests/run.sh`. This tests the mobile setup, tag links and
