@@ -24,9 +24,9 @@ def install(name, expected=0):
 web("sh", "-ec", "mkdir /tmp/app; cd /var/www; cp -r install.php src assets database /tmp/app/")
 cli = ("env", "-u", "DB_USER", "php", "/tmp/app/install.php")
 plan = web(*cli, "--dry-run")
-assert "appbruker" in plan and "config.php" in plan and "Trykk Enter" not in plan
-assert "Avbrutt" in web(*cli, expected=1)
-assert "Avbrutt" in web(*cli, stdin="stopp\n", expected=1)
+assert "app user" in plan and "config.php" in plan and "Press Enter" not in plan
+assert "Cancelled" in web(*cli, expected=1)
+assert "Cancelled" in web(*cli, stdin="stop\n", expected=1)
 install("event_hub", expected=1)  # The standard test installation already contains tables.
 web("test", "!", "-e", "/tmp/app/config.php")
 install("my_hub")
@@ -51,8 +51,8 @@ web("php", "-r", """
     }
 """, stdin=password + "\n")
 digest = web("sha256sum", "/tmp/app/config.php")
-assert "eksisterende konfigurasjon" in web(*cli, "--dry-run")
-assert "Avbrutt" in web(*cli, expected=1)
+assert "existing configuration" in web(*cli, "--dry-run")
+assert "Cancelled" in web(*cli, expected=1)
 web("php", "-r", """
     require '/tmp/app/src/config.php';
     if (connectDatabase()->query("SHOW TABLES LIKE 'events'")->fetchColumn()) {

@@ -1,9 +1,11 @@
-# Lag en Event Hub-brikke
+# Make an Event Hub tag
 
-1. Åpne [Event Hub](https://events.gbt.cc/).
-2. Trykk på **Ny brikke**.
-3. Gi brikken et navn som beskriver hvor den brukes, for eksempel «På kaffemaskinen», «ACME inngangsparti» eller «ACME brikke A».
-4. Trykk på **Kopier brikkelenke**.
-5. Skriv brikkelenken som en URL til NFC-brikken.
+[Norsk](README.nb.md)
 
-Test brikken først. Vi anbefaler å låse den etterpå, slik at ingen kan overskrive lenken. Låsingen kan være permanent.
+1. Open [Event Hub](https://events.gbt.cc/).
+2. Tap **New tag**.
+3. Give the tag a name that describes where it is used, for example “On the coffee machine”, “ACME entrance” or “ACME tag A”.
+4. Tap **Copy tag link**.
+5. Write the tag link to the NFC tag as a URL.
+
+Test the tag first. We recommend locking it afterwards, so that nobody can overwrite the link. Locking can be permanent.

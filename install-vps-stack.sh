@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 app=www/event-hub
 if [[ ! -f compose.yaml || ! -f $app/install.php ]]; then
-    echo "Legg Event Hub i www/event-hub under vps-stack." >&2
+    echo "Put Event Hub in www/event-hub under vps-stack." >&2
     exit 1
 fi
 
@@ -15,7 +15,7 @@ case ${1:-} in
 esac
 domain=${1:-}
 if [[ $# -gt 1 || (-n $domain && ! $domain =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$) ]]; then
-    echo "Bruk install-vps-stack.sh [--dry-run|--yes] [events.example.no]" >&2
+    echo "Usage: install-vps-stack.sh [--dry-run|--yes] [events.example.com]" >&2
     exit 1
 fi
 
@@ -23,42 +23,43 @@ secret=secrets/db-root-password.txt
 if [[ -f $app/config.php ]]; then
     upgrade=true
     cat <<EOF_PLAN
-Oppdatering av Event Hub
-  1. Skriptet leser domenet og databaseinnloggingen fra $app/config.php.
-  2. Det oppretter manglende tabeller for brukere, knapper og hendelser.
+Upgrade of Event Hub
+  1. The script reads the domain and the database credentials from
+     $app/config.php.
+  2. It creates any missing tables for users, buttons and events.
 
-Eksisterende data, databasebruker og config.php beholdes.
-Skriptet leser ikke root-passordet. Et oppgitt domene ignoreres.
+Existing data, the database user and config.php are kept.
+The script does not read the root password. A domain argument is ignored.
 EOF_PLAN
 else
     upgrade=false
     if [[ -z $domain ]]; then
-        echo "Oppgi domenet ved første installasjon, f.eks. install-vps-stack.sh events.example.no" >&2
+        echo "Give the domain on first installation, e.g. install-vps-stack.sh events.example.com" >&2
         exit 1
     fi
     cat <<EOF_PLAN
-Første installasjon av Event Hub på https://$domain
-  1. Skriptet leser MariaDBs root-passord fra $secret på verten.
-     Det sendes til installasjonsprogrammet i apache-php og lagres ikke der.
-  2. Det oppretter databasen event_hub på db eller bruker den hvis den er tom.
-  3. Det oppretter brukeren event_hub med full tilgang bare til denne databasen.
-  4. Det lagrer domenet, brukernavnet og et nytt, tilfeldig passord i
-     $app/config.php. Bare fileieren (www-data) får lesetilgang.
-  5. Det oppretter tabeller for brukere, knapper og hendelser.
+First installation of Event Hub at https://$domain
+  1. The script reads the MariaDB root password from $secret on the host.
+     It is sent to the installer in apache-php and is not saved there.
+  2. It creates the database event_hub on db, or uses it if it is empty.
+  3. It creates the user event_hub with full access to this database only.
+  4. It saves the domain, the user name and a new, random password in
+     $app/config.php. Only the file owner (www-data) can read it.
+  5. It creates tables for users, buttons and events.
 
-Hvis databasen har tabeller eller brukeren finnes fra før, stopper installasjonen.
+The installation stops if the database has tables or the user already exists.
 EOF_PLAN
 fi
-echo "Apache, DNS og sertifikater endres ikke."
+echo "Apache, DNS and certificates are not changed."
 if [[ $mode == --dry-run ]]; then
-    echo "Kun forhåndsvisning. Ingen passord er lest og ingen endringer er gjort."
+    echo "Preview only. No password was read and nothing was changed."
     exit 0
 fi
 
 if [[ $mode != --yes ]]; then
-    printf '\nTrykk Enter for å fortsette, eller Ctrl+C for å avbryte. '
+    printf '\nPress Enter to continue, or Ctrl+C to cancel. '
     if ! IFS= read -r answer || [[ -n $answer ]]; then
-        echo "Avbrutt. Ingen endringer er gjort." >&2
+        echo "Cancelled. Nothing was changed." >&2
         exit 1
     fi
 fi
@@ -70,7 +71,7 @@ if [[ $upgrade == true ]]; then
 fi
 
 if [[ ! -r $secret || ! -s $secret ]]; then
-    echo "Kan ikke lese et passord fra $secret." >&2
+    echo "Cannot read a password from $secret." >&2
     exit 1
 fi
 

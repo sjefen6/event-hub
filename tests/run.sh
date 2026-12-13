@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+python3 tests/translations.py
 export COMPOSE_FILE=compose.yaml:tests/compose.yaml
 export TEST_ADMIN_PASSWORD="$(openssl rand -hex 32)"
 export COMPOSE_PROJECT_NAME="event-hub-test-$$"

@@ -9,11 +9,11 @@ function prompt(string $label, string $default = '', bool $secret = false): stri
     $hide = $secret && stream_isatty(STDIN);
     if ($hide) {
         if (!is_callable('exec')) {
-            throw new RuntimeException('Terminalen støtter ikke skjult inntasting. Bruk config.php.');
+            throw new RuntimeException('The terminal does not support hidden input. Use config.php.');
         }
         exec('stty -echo', $output, $status);
         if ($status !== 0) {
-            throw new RuntimeException('Kunne ikke skjule passordet.');
+            throw new RuntimeException('Could not hide the password.');
         }
     }
     try {
@@ -25,7 +25,7 @@ function prompt(string $label, string $default = '', bool $secret = false): stri
         }
     }
     if ($line === false) {
-        throw new RuntimeException('Inntastingen ble avbrutt.');
+        throw new RuntimeException('The input was interrupted.');
     }
     $value = $secret ? rtrim($line, "\r\n") : trim($line);
     return $value === '' ? $default : $value;
@@ -33,8 +33,8 @@ function prompt(string $label, string $default = '', bool $secret = false): stri
 
 function adminConnection(string $host): PDO
 {
-    $user = prompt('Databasebruker for installasjonen', 'root');
-    $password = prompt('Passord for installasjonsbrukeren', secret: true);
+    $user = prompt('Database user for the installation', 'root');
+    $password = prompt('Password for the installation user', secret: true);
     return new PDO("mysql:host=$host;charset=utf8mb4", $user, $password, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     ]);
@@ -51,22 +51,22 @@ function saveConfig(array $settings): void
         umask($mask);
     }
     if (!$file) {
-        throw new RuntimeException('Kunne ikke opprette config.php. Kontroller filrettighetene og om filen finnes.');
+        throw new RuntimeException('Could not create config.php. Check the file permissions and whether the file exists.');
     }
     $written = fwrite($file, $content);
     if (!fclose($file) || $written !== strlen($content)) {
         unlink($path);
-        throw new RuntimeException('Kunne ikke lagre config.php.');
+        throw new RuntimeException('Could not save config.php.');
     }
 }
 
 function provisionDatabase(): PDO
 {
-    $url = prompt('Offentlig adresse, f.eks. https://events.example.no');
-    $host = prompt('MariaDB-vert', 'db');
-    $name = prompt('Navn på ny database og appbruker', 'event_hub');
+    $url = prompt('Public address, e.g. https://events.example.com');
+    $host = prompt('MariaDB host', 'db');
+    $name = prompt('Name of the new database and app user', 'event_hub');
     if (!preg_match('/\A[a-zA-Z0-9_]{1,64}\z/', $name) || str_contains($host, ';')) {
-        throw new RuntimeException('Ugyldig vert eller navn. Bruk bokstaver, tall og understrek i databasenavnet.');
+        throw new RuntimeException('Invalid host or name. Use letters, digits and underscores in the database name.');
     }
     $settings = validateConfig([
         'base_url' => $url,
@@ -80,7 +80,7 @@ function provisionDatabase(): PDO
     $admin->exec("CREATE DATABASE IF NOT EXISTS `$name` CHARACTER SET utf8mb4");
     $admin->exec("USE `$name`");
     if ($admin->query('SHOW TABLES')->fetchColumn() !== false) {
-        throw new RuntimeException('Databasen er ikke tom. Velg et annet navn eller bruk eksisterende config.php.');
+        throw new RuntimeException('The database is not empty. Choose another name or use the existing config.php.');
     }
 
     // Database-level GRANT interprets underscores as single-character wildcards.
@@ -91,7 +91,7 @@ function provisionDatabase(): PDO
         $admin->exec("GRANT ALL PRIVILEGES ON `$scope`.* TO $account");
         $app = connectDatabase($settings);
         if ($app->query('SELECT CURRENT_USER()')->fetchColumn() !== "$name@%") {
-            throw new RuntimeException('En annen MariaDB-konto matcher denne verten.');
+            throw new RuntimeException('Another MariaDB account matches this host.');
         }
         saveConfig($settings);
     } catch (Throwable $error) {
@@ -99,6 +99,6 @@ function provisionDatabase(): PDO
         $admin->exec("DROP USER $account");
         throw $error;
     }
-    echo "Opprettet $name og lagret appens innlogging i config.php.\n";
+    echo "Created $name and saved the app credentials in config.php.\n";
     return $app;
 }

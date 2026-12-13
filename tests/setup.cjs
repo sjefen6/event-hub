@@ -34,7 +34,7 @@ async function exercise(engine, profile, platform) {
         assert.equal(page.url(), setup + '#nfc');
         assert(!await page.isVisible('#link-tag'));
         assert(!await page.isVisible('#device'));
-        assert.deepEqual(await page.locator('#pairing h2:visible').allTextContents(), ['Ny brikke']);
+        assert.deepEqual(await page.locator('#pairing h2:visible').allTextContents(), ['New tag']);
         assert(!await page.isVisible('#link-button'));
         assert(await page.isVisible('#copy-link'));
         await page.click('#copy-link');
@@ -59,20 +59,20 @@ async function exercise(engine, profile, platform) {
         await page.click('#connect button');
         await page.waitForURL(base + '/');
         await page.goto(setup + '#nfc');
-        assert.deepEqual(await page.locator('#pairing h2:visible').allTextContents(), ['Lagret brikke', 'Ny brikke']);
+        assert.deepEqual(await page.locator('#pairing h2:visible').allTextContents(), ['Saved tag', 'New tag']);
         assert(await page.isVisible('#link-tag'));
         assert(await page.isVisible('#copy-link'));
         assert(!await page.isVisible('#link-button'));
         assert.deepEqual(await page.locator('#tag option').allTextContents(),
-            ['Velg brikke', '🔗 Rød · ☕ Kaffe <&>', '✅ Gul']);
+            ['Choose a tag', '🔗 Rød · ☕ Kaffe <&>', '✅ Gul']);
         await page.selectOption('#tag', {label: '🔗 Rød · ☕ Kaffe <&>'});
         assert(!await page.isVisible('#link-button'));
-        assert.equal(await page.textContent('#current-tag'), 'Allerede koblet til «Kaffe <&>».');
+        assert.equal(await page.textContent('#current-tag'), 'Already linked to “Kaffe <&>”.');
         await page.selectOption('#tag', '');
         assert(!await page.isVisible('#link-button'));
         assert.equal(await page.textContent('#current-tag'), '');
         await page.selectOption('#tag', id);
-        assert.equal(await page.textContent('#link-button'), 'Koble til brikken');
+        assert.equal(await page.textContent('#link-button'), 'Link to the tag');
         await page.click('#link-button');
         await page.waitForSelector('#linked');
         assert.match(await page.textContent('#linked-title'), /Gul/);
@@ -107,7 +107,7 @@ async function exercise(engine, profile, platform) {
         await page.goto(setup + '#nfc');
         await page.waitForFunction(() => document.querySelector('#tag option:last-child').text === '⚠️ Gul · 🍵 Te');
         await page.selectOption('#tag', id);
-        assert.equal(await page.textContent('#link-button'), 'Erstatt koblingen til brikken');
+        assert.equal(await page.textContent('#link-button'), 'Replace the tag’s link');
         assert.equal(await count(), 2);
 
         await page.goto(existing + '/edit');
@@ -117,7 +117,7 @@ async function exercise(engine, profile, platform) {
         await page.goto(setup + '#nfc');
         await page.selectOption('#tag', id);
         assert.equal(await page.textContent('#tag option:last-child'), '⚠️ Gul');
-        assert.equal(await page.textContent('#link-button'), 'Erstatt koblingen til brikken');
+        assert.equal(await page.textContent('#link-button'), 'Replace the tag’s link');
         page.once('dialog', dialog => dialog.dismiss());
         await page.click('#link-button');
         assert(await page.isVisible('#link-tag'));
@@ -133,6 +133,23 @@ async function exercise(engine, profile, platform) {
         await page.waitForSelector('#pair');
         assert.equal(await page.inputValue('#target'), app);
         assert.equal(await count(), 2);
+
+        // A browser that prefers Norwegian gets the same pages in Norwegian.
+        const norwegian = await browser.newPage({...devices[profile], locale: 'nb-NO'});
+        norwegian.on('pageerror', err => errors.push(err.message));
+        await norwegian.goto(setup + '#nfc');
+        assert.equal(await norwegian.getAttribute('html', 'lang'), 'nb');
+        assert.equal(await norwegian.textContent('#summary'), 'Registrer «Kaffe <&>» med en Event Hub-brikke.');
+        assert.equal((await norwegian.textContent('#copy-link')).trim(), 'Kopier registreringslenke');
+        await norwegian.click('#home');
+        assert.equal(await norwegian.textContent('#summary'), 'Ett trykk på ikonet registrerer «Kaffe <&>».');
+        await norwegian.goto(app);
+        await norwegian.waitForSelector('time');
+        assert.equal(await norwegian.textContent('.success'), '✓ Registrert');
+        const [shown, expected] = await norwegian.evaluate(() => [document.getElementById('date').textContent,
+            new Date(document.querySelector('time').dateTime).toLocaleDateString('nb-NO', {dateStyle: 'long'})]);
+        assert.equal(shown, expected);
+        assert.equal(await count(), 3);
         assert.deepEqual(errors, []);
         console.log('OK:', engine.name(), 'home screen, NFC and receipts');
     } finally {

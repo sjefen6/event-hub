@@ -1,4 +1,5 @@
 import {byId, copy, error, eventLabel, eventLabels, eventPath, readTags, resetFeedback, run, save, uuidV4} from './tag-tools.js';
+import {t} from './language.js';
 
 const setup = document.querySelector('.setup');
 const name = setup.querySelector('h1').textContent;
@@ -26,8 +27,8 @@ function showMethod(nfc) {
     byId('instructions').hidden = nfc;
     byId('pairing').hidden = !nfc;
     byId('summary').textContent = nfc
-        ? 'Registrer «' + name + '» med en Event Hub-brikke.'
-        : 'Ett trykk på ikonet registrerer «' + name + '».';
+        ? t('Record “{name}” with an Event Hub tag.', {name})
+        : t('One tap on the icon records “{name}”.', {name});
     resetFeedback();
     if (nfc) run(loadTags);
 }
@@ -40,13 +41,13 @@ function tagStatus(address) {
 function showAction() {
     const status = picker.selectedOptions[0]?.dataset.status;
     linkButton.hidden = !status || status === 'current';
-    linkButton.textContent = status === 'other' ? 'Erstatt koblingen til brikken' : 'Koble til brikken';
-    byId('current-tag').textContent = status === 'current' ? 'Allerede koblet til «' + name + '».' : '';
+    linkButton.textContent = status === 'other' ? t('Replace the tag’s link') : t('Link to the tag');
+    byId('current-tag').textContent = status === 'current' ? t('Already linked to “{name}”.', {name}) : '';
 }
 
 function loadTags() {
     const tags = readTags();
-    picker.replaceChildren(new Option('Velg brikke', ''));
+    picker.replaceChildren(new Option(t('Choose a tag'), ''));
     for (const [id, entry] of tags) {
         if (!uuidV4.test(id)) continue;
         const status = tagStatus(entry.url);
@@ -75,23 +76,23 @@ form.onsubmit = event => {
         const status = picker.selectedOptions[0]?.dataset.status;
         if (!tag || !uuidV4.test(id) || tagStatus(tag.url) !== status) {
             loadTags();
-            error.textContent = 'Brikkelisten er endret. Velg brikke på nytt.';
+            error.textContent = t('The tag list has changed. Choose a tag again.');
             return;
         }
         if (status === 'current') return;
         const label = tag.name || id;
         if (tag.url &&
-            !confirm('Erstatte koblingen til «' + label + '» med «' + name + '»?')) return;
+            !confirm(t('Replace the link for “{tag}” with “{name}”?', {tag: label, name}))) return;
         tag.url = appUrl;
         save(tags);
         form.hidden = true;
         byId('linked').hidden = false;
-        byId('linked-title').textContent = '«' + label + '» er koblet til «' + name + '».';
+        byId('linked-title').textContent = t('“{tag}” is linked to “{name}”.', {tag: label, name});
     });
 };
 
 picker.onchange = showAction;
-byId('copy-link').onclick = () => copy(appUrl, 'Registreringslenken er kopiert.');
+byId('copy-link').onclick = () => copy(appUrl, t('Event link copied.'));
 byId('another').onclick = () => run(loadTags);
 byId('nfc-button').onclick = () => showMethod(true);
 byId('home').onclick = () => showMethod(false);

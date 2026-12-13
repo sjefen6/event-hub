@@ -1,7 +1,10 @@
 <?php
 declare(strict_types=1);
 
-const NFC_GUIDE_URL = 'https://github.com/sjefen6/event-hub/blob/main/nfc/README.md';
+function nfcGuideUrl(): string
+{
+    return 'https://github.com/sjefen6/event-hub/blob/main/nfc/README' . (language() === 'nb' ? '.nb.md' : '.md');
+}
 
 function escape(string $value): string
 {
@@ -13,11 +16,11 @@ function showHome(?string $tag = null, bool $edit = false): never
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html>
-<html lang="nb">
+<html lang="<?= language() ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= $tag === null ? 'Event Hub' : 'NFC-brikke · Event Hub' ?></title>
+    <title><?= $tag === null ? 'Event Hub' : t('NFC tag') . ' · Event Hub' ?></title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/app.css">
     <link rel="stylesheet" href="/tags.css">
@@ -28,33 +31,33 @@ function showHome(?string $tag = null, bool $edit = false): never
     <?php if ($tag === null): ?>
     <img src="/icon.svg" width="60" height="60" alt="">
     <h1>Event Hub</h1>
-    <p>Registrer hendelser med en webhook, et trykk eller en NFC-brikke.</p>
+    <p><?= t('Record events with a webhook, a tap or an NFC tag.') ?></p>
     <section id="manager" hidden>
         <div class="heading">
-            <h2>Mine NFC-brikker</h2>
-            <a href="/tag/<?= uuid() ?>">+ Ny brikke</a>
+            <h2><?= t('My NFC tags') ?></h2>
+            <a href="/tag/<?= uuid() ?>"><?= t('+ New tag') ?></a>
         </div>
-        <p id="empty">Skann en brikke eller opprett en ny brikkelenke.</p>
+        <p id="empty"><?= t('Scan a tag or create a new tag link.') ?></p>
         <ul id="list"></ul>
         <div class="actions">
-            <button id="export" hidden>Kopier koblinger</button>
-            <button id="import" aria-controls="restore" aria-expanded="false">Importer</button>
+            <button id="export" hidden><?= t('Copy tags') ?></button>
+            <button id="import" aria-controls="restore" aria-expanded="false"><?= t('Import') ?></button>
         </div>
         <form id="restore" hidden>
-            <label for="backup">Lim inn kopierte koblinger</label>
+            <label for="backup"><?= t('Paste copied tags') ?></label>
             <textarea id="backup" rows="4" autocomplete="off" spellcheck="false" required></textarea>
-            <button class="primary">Importer koblinger</button>
+            <button class="primary"><?= t('Import tags') ?></button>
         </form>
         <p id="notice" role="status"></p>
     </section>
-    <a class="github" href="https://github.com/sjefen6/event-hub">Se på GitHub <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a class="github" href="https://github.com/sjefen6/event-hub"><?= t('View on GitHub') ?> <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
     <template id="row">
         <li>
             <a class="edit"><strong></strong><small></small></a>
-            <button class="address" title="Kopier brikkelenke">
+            <button class="address" title="<?= t('Copy tag link') ?>">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/></svg>
             </button>
-            <button class="delete">Slett</button>
+            <button class="delete"><?= t('Delete') ?></button>
         </li>
     </template>
     <?php else: ?>
@@ -65,29 +68,29 @@ function showHome(?string $tag = null, bool $edit = false): never
         </svg>
     </div>
     <div id="pair" data-tag="<?= escape($tag) ?>" <?= $edit ? 'data-edit' : '' ?> hidden>
-        <h1 id="title">Ny NFC-brikke</h1>
-        <a id="tag-guide" href="<?= NFC_GUIDE_URL ?>" target="_blank" rel="noopener noreferrer">
-            Slik lager du en Event Hub-brikke
+        <h1 id="title"><?= t('New NFC tag') ?></h1>
+        <a id="tag-guide" href="<?= nfcGuideUrl() ?>" target="_blank" rel="noopener noreferrer">
+            <?= t('How to make an Event Hub tag') ?>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg>
         </a>
         <form id="connect">
-            <label for="name">Navn</label>
+            <label for="name"><?= t('Name') ?></label>
             <input id="name" maxlength="80" placeholder="<?= escape($tag) ?>" autocomplete="off">
-            <label for="target">Lenke <span>(valgfritt)</span></label>
-            <input type="text" inputmode="url" id="target" placeholder="eksempel.no" autocomplete="off" autocapitalize="none" spellcheck="false">
-            <button class="primary">Lagre brikke</button>
+            <label for="target"><?= t('Link <span>(optional)</span>') ?></label>
+            <input type="text" inputmode="url" id="target" placeholder="<?= t('example.com') ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <button class="primary"><?= t('Save tag') ?></button>
         </form>
-        <p class="hint">Brikken lagres i denne nettleseren. Du kan legge til en lenke senere.</p>
+        <p class="hint"><?= t('The tag is saved in this browser. You can add a link later.') ?></p>
     </div>
     <div id="saved" hidden>
-        <h1>Brikken er koblet</h1>
-        <p>Neste gang du skanner brikken, åpnes <strong id="host"></strong>.</p>
-        <a id="try" class="primary" href="/tag/<?= rawurlencode($tag) ?>">Test brikken</a>
-        <a href="/">Mine NFC-brikker</a>
+        <h1><?= t('Tag linked') ?></h1>
+        <p><?= t('The next scan of the tag opens {host}.', ['host' => '<strong id="host"></strong>']) ?></p>
+        <a id="try" class="primary" href="/tag/<?= rawurlencode($tag) ?>"><?= t('Try the tag') ?></a>
+        <a href="/"><?= t('My NFC tags') ?></a>
     </div>
     <p id="notice" role="status"></p>
-    <button id="address" hidden>Kopier brikkelenke</button>
-    <noscript>Slå på JavaScript for å bruke NFC-brikker.</noscript>
+    <button id="address" hidden><?= t('Copy tag link') ?></button>
+    <noscript><?= t('Turn on JavaScript to use NFC tags.') ?></noscript>
     <?php endif ?>
     <?php copyFallback() ?>
 </main>
@@ -102,9 +105,9 @@ function copyFallback(): void
     ?>
     <p id="error" role="alert"></p>
     <div id="manual" hidden>
-        <label for="copyText">Kopier teksten manuelt</label>
+        <label for="copyText"><?= t('Copy the text manually') ?></label>
         <textarea id="copyText" rows="3" readonly></textarea>
-        <button id="close">Ferdig</button>
+        <button id="close"><?= t('Done') ?></button>
     </div>
     <?php
 }
@@ -116,7 +119,7 @@ function showPage(string $path, array $appearance, ?string $timestamp = null): n
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html>
-<html lang="nb">
+<html lang="<?= language() ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -143,7 +146,7 @@ function showPage(string $path, array $appearance, ?string $timestamp = null): n
 <main>
     <img src="<?= $path ?>/icon.png" width="100" height="100" alt="">
     <h1><?= $name ?></h1>
-    <p class="success">✓ Registrert</p>
+    <p class="success">✓ <?= t('Recorded') ?></p>
     <time datetime="<?= escape($timestamp) ?>"><?= escape(substr($timestamp, 11, 8)) ?> UTC</time>
     <p id="date"><?= escape(substr($timestamp, 0, 10)) ?></p>
 </main>
@@ -159,7 +162,7 @@ function showPageError(string $title, ?string $message = null): never
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html>
-<html lang="nb">
+<html lang="<?= language() ?>">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/app.css">
@@ -169,7 +172,7 @@ function showPageError(string $title, ?string $message = null): never
     <?php if ($message !== null): ?>
     <p><?= escape($message) ?></p>
     <?php endif ?>
-    <a href="/">Til forsiden</a>
+    <a href="/"><?= t('Go to the home page') ?></a>
 </main>
 </html>
     <?php

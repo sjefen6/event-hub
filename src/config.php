@@ -23,14 +23,14 @@ function validateConfig(array $settings): array
 {
     foreach (['base_url', 'db_host', 'db_name', 'db_user', 'db_password'] as $key) {
         if (!is_string($settings[$key] ?? null) || trim($settings[$key]) === '') {
-            throw new RuntimeException("Mangler $key. Sjekk config.php eller miljøvariablene.");
+            throw new RuntimeException("Missing $key. Check config.php or the environment variables.");
         }
     }
 
     $settings['base_url'] = rtrim($settings['base_url'], '/');
     if (!filter_var($settings['base_url'], FILTER_VALIDATE_URL)
         || !preg_match('~^https?://[^/?#@]+$~D', $settings['base_url'])) {
-        throw new RuntimeException('base_url må være en HTTP(S)-adresse uten sti.');
+        throw new RuntimeException('base_url must be an HTTP(S) address without a path.');
     }
     return $settings;
 }
